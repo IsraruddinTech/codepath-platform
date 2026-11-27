@@ -17,7 +17,7 @@ export interface CreateExpressAppOptions {
 /**
  * Constructs the core CodePath Express application without binding a TCP listener,
  * mounting static/Vite middleware, or starting background timers.
- * Shared cleanly between the long-lived Node server (`server.ts`) and Vercel Serverless (`api/index.mjs`).
+ * Shared cleanly between the long-lived Node server (`server.ts`) and Vercel Serverless (`api/index.js`).
  */
 export function createExpressApp(options: CreateExpressAppOptions = {}): express.Express {
   const resolveDriver = options.getDriver ?? getActiveDriver;

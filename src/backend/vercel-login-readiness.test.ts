@@ -46,29 +46,48 @@ async function startHandlerServer(
 }
 
 describe('Vercel Production Login Readiness & Error Handling', () => {
-  test('1. vercel.json routes /api/*, /healthz, /readyz to /api and SPA paths to /index.html', () => {
+  test('1. vercel.json routes /api, /api/*, /healthz, /readyz to /api/index and SPA fallback never intercepts API routes', () => {
     const raw = fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf-8');
     const config = JSON.parse(raw) as {
+      framework?: string;
       outputDirectory?: string;
       buildCommand?: string;
       rewrites?: Array<{ source: string; destination: string }>;
     };
 
+    assert.equal(config.framework, 'vite');
     assert.equal(config.outputDirectory, 'dist');
     assert.equal(config.buildCommand, 'npm run build');
     assert.ok(Array.isArray(config.rewrites));
     assert.ok(
-      config.rewrites.some((r) => r.source === '/api/(.*)' && r.destination === '/api'),
-      'vercel.json must rewrite /api/(.*) to /api serverless function'
+      config.rewrites.some((r) => r.source === '/api' && r.destination === '/api/index'),
+      'vercel.json must rewrite exact /api to /api/index serverless function'
     );
     assert.ok(
-      config.rewrites.some((r) => r.source === '/healthz' && r.destination === '/api'),
-      'vercel.json must rewrite /healthz to /api'
+      config.rewrites.some((r) => r.source === '/api/(.*)' && r.destination === '/api/index'),
+      'vercel.json must rewrite /api/(.*) to /api/index serverless function'
     );
     assert.ok(
-      config.rewrites.some((r) => r.destination === '/index.html'),
-      'vercel.json must retain SPA fallback to /index.html'
+      config.rewrites.some((r) => r.source === '/healthz' && r.destination === '/api/index'),
+      'vercel.json must rewrite /healthz to /api/index'
     );
+    assert.ok(
+      config.rewrites.some((r) => r.source === '/readyz' && r.destination === '/api/index'),
+      'vercel.json must rewrite /readyz to /api/index'
+    );
+
+    const apiIndex = config.rewrites.findIndex((r) => r.source === '/api/(.*)');
+    const spaIndex = config.rewrites.findIndex((r) => r.destination === '/index.html');
+    assert.ok(spaIndex > apiIndex && apiIndex >= 0, 'SPA fallback rewrite must come after API rewrites');
+
+    const spaRegex = new RegExp(`^${config.rewrites[spaIndex].source}$`);
+    assert.equal(spaRegex.test('/api/v1/health'), false, 'SPA rewrite must not match /api/v1/health');
+    assert.equal(spaRegex.test('/api/v1/auth/login'), false, 'SPA rewrite must not match /api/v1/auth/login');
+    assert.equal(spaRegex.test('/api/v1/auth/register'), false, 'SPA rewrite must not match /api/v1/auth/register');
+    assert.equal(spaRegex.test('/healthz'), false, 'SPA rewrite must not match /healthz');
+    assert.equal(spaRegex.test('/readyz'), false, 'SPA rewrite must not match /readyz');
+    assert.equal(spaRegex.test('/dashboard'), true, 'SPA rewrite must match frontend deep-link /dashboard');
+    assert.equal(spaRegex.test('/tracks/web-dev'), true, 'SPA rewrite must match frontend deep-link /tracks/web-dev');
   });
 
   test('2. Vercel CSRF origin allowlist trusts Vercel HTTPS host env vars and stays fail-closed for untrusted origins', () => {
@@ -377,7 +396,7 @@ describe('Vercel Production Login Readiness & Error Handling', () => {
     assert.equal(mapped401.message, 'Email atau kata sandi tidak sesuai.');
   });
 
-  test('7. Vercel serverless handler (and bundled api/index.mjs if built) responds cleanly to /api/v1/health and /api/v1/auth/login', async () => {
+  test('7. Vercel serverless handler and built api/index.js respond cleanly to health, auth, and unknown API routes without app.listen()', async () => {
     const fixture = createTestDatabase();
     setActiveDatabase(fixture.db);
     resetAuthRateLimiters();
@@ -405,30 +424,81 @@ describe('Vercel Production Login Readiness & Error Handling', () => {
       fixture.cleanup();
     }
 
-    // Smoke-test the built native ESM bundle `api/index.mjs` if present
-    const builtApiPath = path.resolve(process.cwd(), 'api/index.mjs');
-    if (fs.existsSync(builtApiPath)) {
-      const mod = (await import(pathToFileURL(builtApiPath).href)) as {
-        default?: (req: http.IncomingMessage, res: http.ServerResponse) => void;
-      };
-      assert.equal(typeof mod.default, 'function', 'api/index.mjs must export a default handler function');
-      const bundleSrv = await startHandlerServer(mod.default!);
-      try {
-        const res = await fetch(`${bundleSrv.baseUrl}/api/v1/health`);
-        assert.equal(res.status, 200);
-        const body = (await res.json()) as { status?: string; service?: string };
-        assert.equal(body.status, 'ok');
-        assert.equal(body.service, 'codepath-api');
+    // Verify built Vercel serverless entrypoint `api/index.js` exists and legacy `api/index.mjs` is gone
+    const builtApiPath = path.resolve(process.cwd(), 'api/index.js');
+    const legacyApiPath = path.resolve(process.cwd(), 'api/index.mjs');
+    assert.equal(fs.existsSync(builtApiPath), true, 'Built Vercel function api/index.js must exist');
+    assert.equal(fs.existsSync(legacyApiPath), false, 'Legacy api/index.mjs must not linger');
 
-        const login400 = await fetch(`${bundleSrv.baseUrl}/api/v1/auth/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: '', password: '' }),
-        });
-        assert.equal(login400.status, 400);
-      } finally {
-        await bundleSrv.close();
-      }
+    const bundleSource = fs.readFileSync(builtApiPath, 'utf-8');
+    assert.equal(/\.listen\s*\(/.test(bundleSource), false, 'api/index.js must never call app.listen()');
+    assert.equal(
+      /from\s+["']\.\.?\//.test(bundleSource),
+      false,
+      'api/index.js must be self-contained with zero relative imports'
+    );
+
+    const mod = (await import(`${pathToFileURL(builtApiPath).href}?t=${Date.now()}`)) as {
+      default?: (req: http.IncomingMessage, res: http.ServerResponse) => void;
+    };
+    assert.equal(typeof mod.default, 'function', 'api/index.js must export a default handler function');
+    const bundleSrv = await startHandlerServer(mod.default!);
+    try {
+      // Health & readiness probes
+      const v1Health = await fetch(`${bundleSrv.baseUrl}/api/v1/health`);
+      assert.equal(v1Health.status, 200);
+      const v1HealthBody = (await v1Health.json()) as { status?: string; service?: string };
+      assert.equal(v1HealthBody.status, 'ok');
+      assert.equal(v1HealthBody.service, 'codepath-api');
+
+      const apiHealth = await fetch(`${bundleSrv.baseUrl}/api/health`);
+      assert.equal(apiHealth.status, 200);
+
+      const healthz = await fetch(`${bundleSrv.baseUrl}/healthz`);
+      assert.equal(healthz.status, 200);
+      assert.equal(((await healthz.json()) as { status?: string }).status, 'ok');
+
+      const readyz = await fetch(`${bundleSrv.baseUrl}/readyz`);
+      assert.equal(readyz.status, 200);
+      assert.equal(((await readyz.json()) as { status?: string }).status, 'ready');
+
+      // Auth routes wired in serverless bundle (validation / unauthenticated checks — zero DB mutation)
+      const reg400 = await fetch(`${bundleSrv.baseUrl}/api/v1/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: '', email: '', password: '', confirmPassword: '' }),
+      });
+      assert.equal(reg400.status, 400);
+      assert.match(reg400.headers.get('content-type') || '', /application\/json/i);
+
+      const login400 = await fetch(`${bundleSrv.baseUrl}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: '', password: '' }),
+      });
+      assert.equal(login400.status, 400);
+      assert.match(login400.headers.get('content-type') || '', /application\/json/i);
+
+      const meRes = await fetch(`${bundleSrv.baseUrl}/api/v1/auth/me`);
+      assert.equal(meRes.status, 200);
+      const meJson = (await meRes.json()) as { success?: boolean; user?: unknown };
+      assert.equal(meJson.success, true);
+      assert.equal(meJson.user, null);
+
+      const logoutRes = await fetch(`${bundleSrv.baseUrl}/api/v1/auth/logout`, {
+        method: 'POST',
+      });
+      assert.equal(logoutRes.status, 200);
+      const logoutJson = (await logoutRes.json()) as { success?: boolean };
+      assert.equal(logoutJson.success, true);
+
+      // Unmatched API route returns structured Express JSON 404 (never HTML SPA)
+      const unknownApi = await fetch(`${bundleSrv.baseUrl}/api/v1/nonexistent-endpoint`);
+      assert.equal(unknownApi.status, 404);
+      const unknownJson = (await unknownApi.json()) as { code?: string };
+      assert.equal(unknownJson.code, 'API_NOT_FOUND');
+    } finally {
+      await bundleSrv.close();
     }
   });
 });

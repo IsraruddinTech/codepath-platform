@@ -7,9 +7,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const apiDir = path.join(rootDir, 'api');
-const outFile = path.join(apiDir, 'index.mjs');
+const outFile = path.join(apiDir, 'index.js');
+const legacyMjsFile = path.join(apiDir, 'index.mjs');
 
 fs.mkdirSync(apiDir, { recursive: true });
+if (fs.existsSync(legacyMjsFile)) {
+  fs.unlinkSync(legacyMjsFile);
+}
 
 await build({
   entryPoints: [path.join(rootDir, 'src/backend/vercel-handler.ts')],
@@ -26,4 +30,14 @@ await build({
   },
 });
 
-console.log(`[CodePath Build] Bundled Vercel serverless API -> ${path.relative(rootDir, outFile)}`);
+const bundledCode = fs.readFileSync(outFile, 'utf-8');
+if (!bundledCode.includes('as default')) {
+  throw new Error('[CodePath Build] Expected default export in bundled api/index.js.');
+}
+if (/\.listen\s*\(/.test(bundledCode)) {
+  throw new Error('[CodePath Build] Serverless bundle api/index.js must never call .listen().');
+}
+
+console.log(
+  `[CodePath Build] Bundled Vercel serverless API -> ${path.relative(rootDir, outFile)} (${bundledCode.length} bytes)`
+);

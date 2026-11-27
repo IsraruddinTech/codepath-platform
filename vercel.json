@@ -5,19 +5,23 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api",
+      "destination": "/api/index"
+    },
+    {
       "source": "/api/(.*)",
-      "destination": "/api"
+      "destination": "/api/index"
     },
     {
       "source": "/healthz",
-      "destination": "/api"
+      "destination": "/api/index"
     },
     {
       "source": "/readyz",
-      "destination": "/api"
+      "destination": "/api/index"
     },
     {
-      "source": "/((?!api(?:/|$)|assets/|.*\\..*).*)",
+      "source": "/((?!api/|healthz|readyz).*)",
       "destination": "/index.html"
     }
   ]
