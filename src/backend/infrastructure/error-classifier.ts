@@ -277,11 +277,26 @@ export function classifyDatabaseError(err: unknown): AppError | null {
     case '53300': // too_many_connections
     case '08001': // sqlclient_unable_to_establish_sqlconnection
     case '08006': // connection_failure
+    case '28P01': // invalid_password
+    case '3D000': // invalid_catalog_name (database does not exist)
+    case '42P01': // undefined_table
     case 'ETIMEDOUT':
     case 'ECONNREFUSED':
     case 'ECONNRESET':
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+    case 'EHOSTUNREACH':
       return new AppError(
         'Layanan database sedang sibuk atau sementara tidak tersedia. Silakan coba beberapa saat lagi.',
+        {
+          statusCode: 503,
+          appCode: 'DATABASE_UNAVAILABLE',
+          cause: err,
+        }
+      );
+    case 'EROFS':
+      return new AppError(
+        'Penyimpanan database server tidak dapat ditulis. Pastikan konfigurasi PostgreSQL produksi sudah aktif.',
         {
           statusCode: 503,
           appCode: 'DATABASE_UNAVAILABLE',
@@ -295,7 +310,12 @@ export function classifyDatabaseError(err: unknown): AppError | null {
           : typeof err === 'object' && err !== null && typeof (err as { message?: unknown }).message === 'string'
             ? (err as { message: string }).message
             : '';
-      if (/timeout exceeded when trying to connect|connection terminated unexpectedly/i.test(rawMsg)) {
+      if (
+        /timeout exceeded when trying to connect|connection terminated unexpectedly|getaddrinfo|read-only file system|EROFS/i.test(
+          rawMsg
+        ) ||
+        /\[Repository Factory\]|\[Database Error\]|\[Database Config Error\]/i.test(rawMsg)
+      ) {
         return new AppError(
           'Layanan database sedang sibuk atau sementara tidak tersedia. Silakan coba beberapa saat lagi.',
           {

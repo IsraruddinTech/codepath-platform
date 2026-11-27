@@ -7,16 +7,26 @@ import { createPostgresRepositoryBundle } from '../repositories/postgres';
 
 export type DatabaseDriver = 'json' | 'postgres';
 
-export function getActiveDriver(): DatabaseDriver {
-  const raw = (process.env.CODEPATH_DB_DRIVER || 'json').trim().toLowerCase();
-  if (raw === '' || raw === 'json') {
+let warnedVercelJsonDriver = false;
+
+export function getActiveDriver(env: NodeJS.ProcessEnv = process.env): DatabaseDriver {
+  const explicitRaw = env.CODEPATH_DB_DRIVER?.trim().toLowerCase() || '';
+  if (explicitRaw === '') {
+    // On Vercel serverless, the local filesystem is read-only. If DATABASE_URL is configured
+    // and CODEPATH_DB_DRIVER was omitted, select PostgreSQL automatically instead of crashing on EROFS.
+    if (env.VERCEL === '1' && Boolean(env.DATABASE_URL?.trim())) {
+      return 'postgres';
+    }
     return 'json';
   }
-  if (raw === 'postgres') {
+  if (explicitRaw === 'json') {
+    return 'json';
+  }
+  if (explicitRaw === 'postgres') {
     return 'postgres';
   }
   throw new Error(
-    `[Repository Factory] Driver database '${raw}' tidak dikenal. Driver yang didukung: json, postgres.`
+    `[Repository Factory] Driver database '${explicitRaw}' tidak dikenal. Driver yang didukung: json, postgres.`
   );
 }
 
@@ -38,6 +48,12 @@ export function createRepositories(customDb?: () => Database): RepositoryBundle 
         `[Repository Factory] Gagal menginisialisasi PostgreSQL Repository Adapter: ${sanitizePostgresErrorMessage(err)}`
       );
     }
+  }
+  if (process.env.VERCEL === '1' && process.env.NODE_ENV === 'production' && !warnedVercelJsonDriver) {
+    warnedVercelJsonDriver = true;
+    console.error(
+      '[Repository Factory] Vercel production berjalan dengan driver JSON (read-only filesystem). Setel CODEPATH_DB_DRIVER=postgres, DATABASE_URL, dan AUTH_RATE_LIMIT_HMAC_SECRET di Vercel Environment Variables.'
+    );
   }
   return createJsonRepositoryBundle(customDb);
 }

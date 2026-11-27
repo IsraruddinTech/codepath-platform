@@ -1,10 +1,8 @@
 import express from 'express';
-import cookieParser from 'cookie-parser';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { apiRouter } from './src/backend/api';
+import { createExpressApp } from './src/backend/app';
 import { createGracefulShutdownController } from './src/backend/infrastructure/graceful-shutdown';
-import { createHealthRouter } from './src/backend/infrastructure/health-routes';
 import { PgPoolTelemetry } from './src/backend/infrastructure/pg-pool-telemetry';
 import {
   getActiveDriver,
@@ -14,9 +12,7 @@ import {
 } from './src/backend/infrastructure/repository-factory';
 import { createRateLimitCleanupScheduler } from './src/backend/infrastructure/rate-limit-cleanup-scheduler';
 import { runInternalStartupReadinessCheck } from './src/backend/services/ops-readiness.service';
-import { securityHeadersMiddleware } from './src/backend/infrastructure/security-middleware';
 import {
-  checkPostgresReadiness,
   closeDatabasePool,
   getActiveDatabasePool,
   resolvePgPoolMax,
@@ -85,55 +81,8 @@ function resolveListenConfig(): { port: number; host: string } {
   return { port, host };
 }
 
-  const app = express();
-  app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  const app = createExpressApp();
   const { port: PORT, host: HOST } = resolveListenConfig();
-
-  // Zero-disclosure liveness (/healthz, /api/health, /api/v1/health) and bounded readiness (/readyz)
-  // mounted directly before auth, CSRF, and rate-limiter middleware.
-  app.use(
-    createHealthRouter({
-      getDriver: () => getActiveDriver(),
-      checkPostgresReady: (timeoutMs) => checkPostgresReadiness(timeoutMs),
-    })
-  );
-
-  app.use(securityHeadersMiddleware);
-  // Allow larger payloads strictly for Admin CMS lesson authoring; cap all other JSON bodies at 256kb
-  app.use(['/api/v1/admin/lessons', '/api/admin/lessons'], express.json({ limit: '1mb' }));
-  app.use(express.json({ limit: '256kb' }));
-  app.use('/api', (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const parseErr = err as { type?: string; status?: number; statusCode?: number };
-    if (parseErr?.type === 'entity.parse.failed' || parseErr?.status === 400 || parseErr?.statusCode === 400) {
-      res.setHeader('Cache-Control', 'no-store');
-      return res.status(400).json({
-        error: 'Format data permintaan JSON tidak valid.',
-        code: 'INVALID_REQUEST_JSON',
-      });
-    }
-    if (parseErr?.type === 'entity.too.large' || parseErr?.status === 413) {
-      res.setHeader('Cache-Control', 'no-store');
-      return res.status(413).json({
-        error: 'Ukuran data permintaan melebihi batas yang diizinkan.',
-        code: 'PAYLOAD_TOO_LARGE',
-      });
-    }
-    return next(err);
-  });
-  app.use(cookieParser());
-
-  // Mount REST API endpoints strictly BEFORE any static/SPA fallback middleware
-  app.use('/api/v1', apiRouter);
-  app.use('/api', apiRouter);
-  app.use('/api', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.status(404).json({
-      error: 'Endpoint API tidak ditemukan.',
-      code: 'API_NOT_FOUND',
-    });
-  });
 
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(__dirname, 'dist');

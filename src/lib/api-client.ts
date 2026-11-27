@@ -79,12 +79,16 @@ function isProxyWarmupHtml(rawText: string): boolean {
   );
 }
 
-function defaultErrorCodeForStatus(status: number): string | undefined {
+function defaultErrorCodeForStatus(status: number, nonJsonOrHtml = false): string | undefined {
   switch (status) {
     case 401:
       return 'UNAUTHORIZED';
     case 403:
       return 'FORBIDDEN';
+    case 404:
+      return nonJsonOrHtml ? 'API_ENDPOINT_UNAVAILABLE' : 'NOT_FOUND';
+    case 405:
+      return 'METHOD_NOT_ALLOWED';
     case 429:
       return 'TOO_MANY_REQUESTS';
     case 502:
@@ -98,12 +102,18 @@ function defaultErrorCodeForStatus(status: number): string | undefined {
   }
 }
 
-function defaultErrorMessageForStatus(status: number): string {
+function defaultErrorMessageForStatus(status: number, nonJsonOrHtml = false): string {
   switch (status) {
     case 401:
       return 'Email atau kata sandi salah.';
     case 403:
       return 'Akun tidak aktif atau akses ditolak.';
+    case 404:
+      return nonJsonOrHtml
+        ? 'Endpoint API autentikasi tidak ditemukan di server. Pastikan backend API sudah aktif dan routing /api terkonfigurasi.'
+        : 'Data atau endpoint yang diminta tidak ditemukan.';
+    case 405:
+      return 'Metode permintaan API tidak diizinkan oleh server. Pastikan routing backend API (/api/*) sudah aktif.';
     case 429:
       return 'Terlalu banyak percobaan. Silakan tunggu beberapa saat.';
     case 502:
@@ -224,15 +234,16 @@ class ApiClient {
         }
       }
 
+      const nonJsonOrHtml = !parsedJsonValid || htmlDetected;
       const errorMessage =
         parsedJsonValid && typeof data.error === 'string' && data.error.trim().length > 0
           ? data.error.trim()
-          : defaultErrorMessageForStatus(response.status);
+          : defaultErrorMessageForStatus(response.status, nonJsonOrHtml);
 
       const errorCode =
         parsedJsonValid && typeof data.code === 'string' && data.code.trim().length > 0
           ? data.code.trim()
-          : defaultErrorCodeForStatus(response.status);
+          : defaultErrorCodeForStatus(response.status, nonJsonOrHtml);
 
       throw new ApiError(
         errorMessage,

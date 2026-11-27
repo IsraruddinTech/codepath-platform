@@ -8,10 +8,15 @@ import {
 } from './infrastructure/endpoint-rate-limiter';
 import { classifyDatabaseError, domainHttpError } from './infrastructure/error-classifier';
 import { getActiveDriver, getRepositories } from './infrastructure/repository-factory';
-import { csrfProtectionMiddleware, isHttpsRequest } from './infrastructure/security-middleware';
-import { logRateLimitBlocked } from './infrastructure/structured-logger';
+import {
+  csrfProtectionMiddleware,
+  isHttpsRequest,
+  parseVercelHostOrigin,
+} from './infrastructure/security-middleware';
+import { logApiError, logRateLimitBlocked } from './infrastructure/structured-logger';
 import { parsePaginationQuery } from './infrastructure/validation';
 import type { IRateLimitRepository, RepositoryBundle } from './repositories/interfaces';
+import { sanitizeRateLimitErrorLog } from './repositories/postgres/rate-limit.repository';
 import { sanitizeUser } from './repositories/types';
 import { AdminService } from './services/admin.service';
 import { AuthService, isAdminOrSuperAdmin } from './services/auth.service';
@@ -52,6 +57,7 @@ function getSessionCookieOptions(req: Request, includeMaxAge = true) {
     httpOnly: true,
     sameSite: 'lax' as const,
     secure: isHttpsRequest(req),
+    path: '/',
     ...(includeMaxAge ? { maxAge: 7 * 24 * 60 * 60 * 1000 } : {}),
   };
 }
@@ -96,7 +102,17 @@ export function getAppBaseUrl(req?: Request): string {
     }
   }
 
-  // 3. In production, fail closed if neither PUBLIC_APP_URL nor APP_URL is configured
+  // 2.5. On Vercel deployments, allow platform-injected HTTPS production/deployment host env vars
+  if (process.env.VERCEL === '1') {
+    const vercelOrigin =
+      parseVercelHostOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL) ||
+      parseVercelHostOrigin(process.env.VERCEL_URL);
+    if (vercelOrigin) {
+      return vercelOrigin;
+    }
+  }
+
+  // 3. In production, fail closed if no trusted public origin env var is configured
   if (process.env.NODE_ENV === 'production') {
     throw domainHttpError(
       500,
@@ -1184,9 +1200,19 @@ apiRouter.post(
   })
 );
 
-apiRouter.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+apiRouter.use((err: any, req: Request, res: Response, _next: NextFunction) => {
+  res.setHeader('Cache-Control', 'no-store');
   const classified = classifyDatabaseError(err);
   if (classified) {
+    if (classified.statusCode >= 500) {
+      logApiError({
+        method: req.method,
+        route: req.originalUrl || req.path,
+        statusCode: classified.statusCode,
+        errorCode: classified.appCode,
+        reason: sanitizeRateLimitErrorLog(err),
+      });
+    }
     if (classified.appCode === 'SOURCE_FROZEN_MAINTENANCE') {
       return res.status(503).json({
         error: classified.message,
@@ -1225,8 +1251,18 @@ apiRouter.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
       maintenance: true,
     });
   }
-  console.error('[API Unhandled Async Error]:', sanitizePostgresErrorMessage(err));
-  return res.status(500).json({ error: 'Terjadi kesalahan internal server.' });
+  const safeReason = sanitizeRateLimitErrorLog(err) || sanitizePostgresErrorMessage(err);
+  logApiError({
+    method: req.method,
+    route: req.originalUrl || req.path,
+    statusCode: 500,
+    errorCode: 'INTERNAL_ERROR',
+    reason: safeReason,
+  });
+  return res.status(500).json({
+    error: 'Terjadi kesalahan internal server.',
+    code: 'INTERNAL_ERROR',
+  });
   });
 
   return apiRouter;

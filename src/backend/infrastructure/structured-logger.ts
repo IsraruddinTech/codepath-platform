@@ -212,3 +212,36 @@ export function logPoolSaturation(input: {
     input.now
   );
 }
+
+export function logApiError(input: {
+  method?: string;
+  route?: string;
+  statusCode: number;
+  errorCode?: string;
+  reason?: string;
+  now?: () => number;
+}): void {
+  const method = (input.method || 'UNKNOWN').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 12) || 'UNKNOWN';
+  const route = sanitizeRouteIdentifier(input.route);
+  const statusCode = Number.isFinite(input.statusCode) ? Math.floor(input.statusCode) : 500;
+  const safeErrorCode = input.errorCode
+    ? String(input.errorCode).replace(/[^A-Z0-9_]/gi, '').slice(0, 60)
+    : undefined;
+  const safeReason = input.reason
+    ? String(input.reason).replace(/[\r\n\t\0]/g, ' ').trim().slice(0, 240)
+    : undefined;
+
+  emitStructuredLog(
+    statusCode >= 500 ? 'ERROR' : 'WARNING',
+    'CodePathApi',
+    'api_request_error',
+    {
+      method,
+      route,
+      status_code: statusCode,
+      ...(safeErrorCode ? { error_code: safeErrorCode } : {}),
+      ...(safeReason ? { reason: safeReason } : {}),
+    },
+    input.now
+  );
+}

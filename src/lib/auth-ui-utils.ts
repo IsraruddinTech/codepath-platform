@@ -354,6 +354,25 @@ export function mapAuthErrorMessage(
     };
   }
 
+  // 404 / 405 API routing misconfiguration (e.g. static deployment without serverless /api handler)
+  if (
+    code === 'API_ENDPOINT_UNAVAILABLE' ||
+    code === 'METHOD_NOT_ALLOWED' ||
+    code === 'API_NOT_FOUND' ||
+    status === 405 ||
+    (status === 404 && (context === 'login' || context === 'register'))
+  ) {
+    return {
+      message:
+        safeRawMessage ||
+        'Layanan API autentikasi tidak ditemukan di server. Pastikan backend API sudah aktif dan terkonfigurasi.',
+      isEmailNotVerified: false,
+      isRateLimited: false,
+      isServiceUnavailable: true,
+      category: 'service_unavailable',
+    };
+  }
+
   // 502 / Proxy HTML / Invalid JSON / Invalid auth payload contract
   if (
     status === 502 ||

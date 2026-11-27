@@ -181,7 +181,14 @@ export function getDatabasePool(): pg.Pool {
 }
 
 export async function checkPostgresReadiness(timeoutMs = 2000): Promise<boolean> {
-  const activePool = getActiveDatabasePool();
+  let activePool = getActiveDatabasePool();
+  if (!activePool && process.env.DATABASE_URL?.trim()) {
+    try {
+      activePool = getDatabasePool();
+    } catch {
+      return false;
+    }
+  }
   if (!activePool) {
     return false;
   }

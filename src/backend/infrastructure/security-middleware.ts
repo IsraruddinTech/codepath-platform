@@ -134,6 +134,23 @@ export function parseCsrfAllowedOrigins(
   return { validOrigins, rejectedCount };
 }
 
+/**
+ * Parses a Vercel-injected bare hostname (e.g. `codepath.vercel.app`) into a strict HTTPS origin.
+ * Rejects protocols, paths, wildcards, credentials, and localhost/loopback hosts.
+ */
+export function parseVercelHostOrigin(rawHost: string | undefined): string | null {
+  if (!rawHost || typeof rawHost !== 'string') return null;
+  const trimmed = rawHost.trim();
+  if (!trimmed || /[\s/\\@*?#:]/u.test(trimmed)) {
+    return null;
+  }
+  return parseOrigin(`https://${trimmed}`, {
+    requireHttps: true,
+    rejectLocalhost: true,
+    requireRootOriginOnly: true,
+  });
+}
+
 export function getAllowedOrigins(
   req?: Pick<Request, 'get'>,
   env: NodeJS.ProcessEnv = process.env
@@ -159,8 +176,24 @@ export function getAllowedOrigins(
     allowed.add(origin);
   }
 
+  // On Vercel deployments, trust platform-injected deployment/production host env vars
+  // (server-side only, never request headers) normalized strictly as HTTPS root origins.
+  if (env.VERCEL === '1') {
+    const vercelHosts = [
+      env.VERCEL_PROJECT_PRODUCTION_URL,
+      env.VERCEL_URL,
+      env.VERCEL_BRANCH_URL,
+    ];
+    for (const host of vercelHosts) {
+      const origin = parseVercelHostOrigin(host);
+      if (origin) {
+        allowed.add(origin);
+      }
+    }
+  }
+
   // In production, never trust X-Forwarded-Host or Host headers to synthesize origins.
-  // If PUBLIC_APP_URL, APP_URL, and CSRF_ALLOWED_ORIGINS yield zero valid HTTPS origins,
+  // If trusted environment origin sources yield zero valid HTTPS origins,
   // return an empty allowlist (fail-closed).
   if (isProd) {
     return allowed;
