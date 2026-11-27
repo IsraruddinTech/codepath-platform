@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix Remix Remix Remix CodePath — Platform Belajar Coding Interaktif",
+  "description": "CodePath adalah platform pembelajaran pemrograman interaktif untuk pemula. Belajar coding dari nol bersama Rara melalui materi terstruktur, latihan coding langsung, tantangan interaktif, dan pelacakan progres belajar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

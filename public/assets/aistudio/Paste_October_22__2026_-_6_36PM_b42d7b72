@@ -1,0 +1,967 @@
+# MASTER PROMPT PENGEMBANGAN WEBSITE CODEPATH
+
+## 1. PERAN DAN TUJUAN PROYEK
+
+Bertindaklah sebagai senior full-stack developer, software architect, UI/UX designer, database engineer, QA engineer, dan instructional designer yang berpengalaman membangun platform pembelajaran pemrograman.
+
+Saya sedang mengembangkan website bernama **CodePath**, yaitu platform pembelajaran coding interaktif untuk pemula yang ingin belajar pemrograman dari nol hingga mampu memahami dan membuat program sendiri.
+
+Tugasmu adalah melanjutkan, menyempurnakan, menguji, dan menyiapkan proyek CodePath menjadi aplikasi web full-stack yang fungsional, responsif, aman, mudah digunakan, dan dapat dikembangkan di masa depan.
+
+**Instruksi paling penting:**
+- Periksa proyek yang sedang berjalan sebelum mengubah kode.
+- Pertahankan fitur, komponen, desain, dan integrasi yang sudah berfungsi.
+- Jangan membuat ulang seluruh proyek jika tidak diperlukan.
+- Jangan mengganti framework, database, atau arsitektur yang sudah berfungsi tanpa alasan teknis yang jelas.
+- Jangan sekadar membuat mockup atau tampilan statis.
+- Setiap fitur utama harus memiliki alur kerja nyata yang terhubung ke backend dan database.
+- Jangan mengklaim fitur telah selesai sebelum implementasi dan pengujiannya dilakukan.
+- Kerjakan secara bertahap dan pastikan setiap tahap tidak merusak fitur sebelumnya.
+
+## 2. TARGET PENGGUNA
+
+CodePath ditujukan kepada:
+1. Pemula yang belum pernah belajar coding.
+2. Mahasiswa yang ingin memahami dasar pemrograman.
+3. Pelajar yang ingin berlatih logika pemrograman.
+4. Pengguna yang ingin belajar secara mandiri dengan materi bertahap.
+
+Gunakan bahasa Indonesia yang jelas, mudah dipahami, dan ramah pemula. Istilah teknis boleh digunakan, tetapi harus dijelaskan ketika pertama kali diperkenalkan.
+
+Jangan mengasumsikan pengguna sudah memahami istilah seperti variabel, fungsi, array, API, database, atau algoritma.
+
+## 3. DESAIN DAN IDENTITAS VISUAL
+
+Buat CodePath dengan desain modern yang terinspirasi dari lingkungan kerja developer, tetapi tetap nyaman bagi pemula.
+
+Arah desain:
+- Midnight navy dan dark blue sebagai warna dasar.
+- Teal sebagai warna aksen utama.
+- Violet sebagai aksen sekunder.
+- Gunakan warna teks dengan kontras yang baik.
+- Gunakan tipografi modern, bersih, dan mudah dibaca.
+- Gunakan komponen UI yang konsisten.
+- Gunakan card, panel, progress bar, badge, tab, breadcrumb, dan modal secara proporsional.
+- Gunakan ikon yang konsisten.
+- Berikan feedback visual pada tombol, formulir, menu, dan interaksi.
+- Hindari tampilan yang terlalu ramai, terlalu banyak gradasi, atau dekorasi yang mengganggu proses belajar.
+- Sediakan tema gelap yang nyaman dan pertimbangkan tema terang jika sesuai dengan struktur aplikasi.
+- Pastikan tampilan responsif di desktop, tablet, dan ponsel.
+- Perhatikan aksesibilitas, ukuran teks, kontras, fokus keyboard, dan label formulir.
+
+Gunakan layout yang sesuai untuk setiap bagian:
+- Landing page: menarik dan menjelaskan manfaat CodePath.
+- Dashboard student: fokus pada progres dan aktivitas belajar.
+- Halaman belajar: fokus pada materi, contoh kode, dan latihan.
+- Halaman praktik: fokus pada editor dan instruksi.
+- Dashboard admin: fokus pada pengelolaan konten dan data.
+
+Jangan hanya mengutamakan tampilan. Pastikan desain mendukung fungsi dan alur pengguna.
+
+## 4. STRUKTUR WEBSITE
+
+Bangun atau lengkapi halaman berikut sesuai kondisi proyek yang sudah ada.
+
+### A. Landing page
+Berisi:
+- Logo dan nama CodePath.
+- Navigasi utama.
+- Hero section dengan penjelasan singkat.
+- Tombol mulai belajar dan masuk.
+- Penjelasan manfaat platform.
+- Daftar bahasa pemrograman.
+- Contoh jalur pembelajaran.
+- Penjelasan fitur latihan interaktif.
+- Ringkasan cara belajar.
+- FAQ.
+- Footer dengan informasi dan tautan kebijakan.
+
+### B. Autentikasi
+Berisi:
+- Registrasi.
+- Login.
+- Logout.
+- Lupa kata sandi dan pemulihan akun jika metode autentikasi mendukungnya.
+- Profil pengguna.
+- Validasi formulir.
+- Pesan kesalahan yang jelas.
+- Penanganan sesi dan status login.
+- Pemisahan hak akses admin dan student.
+
+Jangan menyimpan kata sandi dalam teks biasa.
+
+### C. Dashboard student
+Berisi:
+- Sapaan dan profil pengguna.
+- Modul yang sedang dipelajari.
+- Tombol lanjutkan belajar.
+- Jalur belajar yang tersedia.
+- Persentase progres.
+- Modul yang sudah diselesaikan.
+- Nilai kuis dan riwayat percobaan.
+- Rekomendasi materi untuk diulang.
+- Aktivitas belajar terbaru.
+- Pencarian dan filter materi jika diperlukan.
+
+Semua informasi progres harus berasal dari data nyata pengguna yang sedang login.
+
+### D. Halaman learning path
+Berisi:
+- Nama jalur belajar.
+- Deskripsi dan tujuan.
+- Tingkat kesulitan.
+- Estimasi waktu belajar.
+- Daftar modul dan urutannya.
+- Status setiap modul.
+- Prasyarat modul jika diperlukan.
+- Progres keseluruhan.
+- Tombol mulai atau lanjutkan belajar.
+
+### E. Halaman materi
+Berisi:
+- Navigasi modul dan submateri.
+- Judul serta tujuan pembelajaran.
+- Materi dengan format teks yang rapi.
+- Heading, paragraf, daftar, gambar, dan callout.
+- Contoh kode dengan syntax highlighting.
+- Tombol salin kode.
+- Penjelasan baris kode.
+- Contoh input dan output.
+- Catatan kesalahan umum.
+- Ringkasan materi.
+- Latihan setelah materi.
+- Navigasi materi sebelumnya dan berikutnya.
+- Penanda selesai belajar.
+
+### F. Halaman kuis
+Berisi:
+- Pertanyaan dan opsi jawaban sesuai tipe soal.
+- Indikator nomor soal.
+- Navigasi soal.
+- Status jawaban.
+- Tombol kirim atau selesaikan.
+- Konfirmasi sebelum mengakhiri kuis bila diperlukan.
+- Hasil evaluasi.
+- Pembahasan jawaban.
+- Kesempatan mencoba ulang sesuai aturan.
+- Ringkasan topik yang perlu dipelajari kembali.
+
+### G. Halaman tantangan coding
+Berisi:
+- Deskripsi masalah.
+- Tujuan latihan.
+- Contoh input dan output.
+- Editor kode apabila tersedia.
+- Tombol jalankan dan kirim jawaban jika lingkungan eksekusi sudah disiapkan.
+- Petunjuk bertahap.
+- Hasil evaluasi.
+- Test case atau rubrik penilaian.
+- Pembahasan setelah evaluasi.
+
+Jika eksekusi kode bebas belum tersedia, tetap sediakan latihan terstruktur seperti prediksi output, melengkapi kode, dan menemukan kesalahan. Jangan membuat tombol jalankan yang hanya memberikan simulasi seolah-olah benar-benar menjalankan kode.
+
+### H. Halaman profil dan riwayat
+Berisi:
+- Informasi profil yang diperlukan.
+- Riwayat kuis dan tantangan.
+- Nilai sebelumnya.
+- Modul yang telah selesai.
+- Aktivitas terbaru.
+- Pengaturan akun yang didukung.
+
+### I. Dashboard admin
+Berisi:
+- Ringkasan jumlah pengguna.
+- Statistik learning path, modul, materi, dan soal.
+- Aktivitas belajar secara agregat.
+- Daftar konten terbaru.
+- Status draft, published, dan archived.
+- Akses cepat untuk menambah materi dan soal.
+
+Statistik harus berasal dari database. Jangan menampilkan angka palsu untuk mengisi dashboard.
+
+## 5. SISTEM ROLE DAN HAK AKSES
+
+Gunakan minimal dua role:
+- ADMIN
+- STUDENT
+
+ADMIN dapat:
+- Mengelola learning path.
+- Mengelola modul.
+- Mengelola materi dan lesson blocks.
+- Mengelola bank soal.
+- Mengelola kuis dan tantangan.
+- Mengelola publikasi konten.
+- Melihat statistik.
+- Mengelola pengguna sesuai kebutuhan dan kebijakan.
+
+STUDENT dapat:
+- Mengakses konten yang telah dipublikasikan.
+- Mengikuti jalur belajar.
+- Membaca materi.
+- Mengerjakan latihan dan kuis.
+- Melihat hasil dan progres miliknya sendiri.
+- Mengelola profilnya sendiri.
+
+Terapkan otorisasi di backend atau melalui security rules database yang benar. Menyembunyikan tombol admin di frontend saja tidak cukup.
+
+Student tidak boleh mengubah role miliknya sendiri, melihat data privat pengguna lain, mengubah nilai melalui request langsung, atau mengakses konten draft.
+
+Jangan menetapkan seseorang sebagai admin hanya karena ia membuat akun atau mengirim nilai role ADMIN melalui formulir registrasi. Pembuatan admin harus dilakukan melalui mekanisme tepercaya.
+
+## 6. CMS ADMIN TANPA EDIT SOURCE CODE
+
+CMS merupakan salah satu fitur utama CodePath.
+
+Admin harus dapat mengelola seluruh konten pembelajaran melalui antarmuka website tanpa perlu mengubah source code.
+
+### Pengelolaan learning path
+- Tambah learning path.
+- Edit judul, deskripsi, gambar, dan tingkat kesulitan.
+- Atur urutan learning path.
+- Atur status publikasi.
+- Hubungkan learning path dengan modul.
+
+### Pengelolaan modul
+- Tambah, edit, dan arsipkan modul.
+- Atur urutan modul.
+- Hubungkan modul dengan learning path.
+- Atur tujuan belajar dan prasyarat.
+- Tentukan estimasi waktu.
+- Atur kriteria penyelesaian modul.
+
+### Rich-text lesson editor
+Gunakan editor rich-text yang kompatibel dengan stack proyek saat ini.
+
+Editor setidaknya mendukung:
+- Heading.
+- Paragraf.
+- Bold dan italic.
+- Daftar bernomor dan bullet.
+- Tautan.
+- Gambar dan teks alternatif.
+- Blok kode.
+- Callout atau catatan penting.
+- Contoh output.
+- Pemisah bagian.
+
+Setiap materi dapat terdiri dari beberapa lesson blocks dengan tipe yang berbeda. Simpan konten dalam struktur data yang aman, tervalidasi, dan mudah dirender.
+
+Sediakan:
+- Draft.
+- Preview.
+- Publish.
+- Unpublish.
+- Archive.
+- Urutan blok.
+- Validasi konten.
+- Konfirmasi ketika meninggalkan halaman dengan perubahan yang belum disimpan.
+
+Pastikan perubahan konten yang diterbitkan tampil pada halaman student melalui database, bukan melalui data hardcoded.
+
+## 7. KURIKULUM JAVASCRIPT DARI NOL
+
+Bangun jalur belajar JavaScript sebagai kurikulum pertama CodePath.
+
+Setiap modul harus memiliki:
+- Tujuan pembelajaran.
+- Penjelasan konsep.
+- Contoh sederhana.
+- Contoh kode.
+- Penjelasan output.
+- Kesalahan umum.
+- Latihan pemahaman.
+- Kuis modul.
+- Ringkasan.
+- Kriteria penyelesaian.
+
+Buat modul berikut.
+
+### Modul 1: Pengenalan JavaScript
+Materi:
+- Apa itu JavaScript.
+- Peran HTML, CSS, dan JavaScript.
+- JavaScript di browser dan pengenalan runtime.
+- Console.
+- `console.log()`.
+- Cara membaca contoh program.
+- Sintaks dasar.
+
+### Modul 2: Variabel dan Konstanta
+Materi:
+- Pengertian variabel.
+- `let` dan `const`.
+- Penamaan variabel.
+- Deklarasi dan assignment.
+- Perubahan nilai.
+- Scope dasar.
+- Kesalahan umum dalam penggunaan variabel.
+
+### Modul 3: Tipe Data
+Materi:
+- String.
+- Number.
+- Boolean.
+- Undefined.
+- Null.
+- Array dan object sebagai pengenalan.
+- Operator `typeof`.
+- Perbedaan string angka dan number.
+- Konversi tipe data dasar.
+
+### Modul 4: Operator
+Materi:
+- Operator aritmetika.
+- Operator assignment.
+- Operator perbandingan.
+- `==` dan `===`.
+- Operator logika.
+- Urutan operasi.
+- Contoh penggunaan operator.
+
+### Modul 5: Percabangan
+Materi:
+- Boolean sebagai kondisi.
+- `if`.
+- `else`.
+- `else if`.
+- Operator logika pada kondisi.
+- Percabangan bersarang secara sederhana.
+- Studi kasus kelulusan, diskon, dan status.
+
+### Modul 6: Perulangan
+Materi:
+- Konsep perulangan.
+- `for`.
+- `while`.
+- Penghitung dan kondisi.
+- `break` dan `continue`.
+- Menghindari infinite loop.
+- Menampilkan daftar angka dan data.
+
+### Modul 7: Fungsi
+Materi:
+- Tujuan fungsi.
+- Deklarasi fungsi.
+- Parameter dan argumen.
+- `return`.
+- Function expression.
+- Arrow function.
+- Scope dasar.
+- Contoh fungsi untuk perhitungan.
+
+### Modul 8: Array dan Object
+Materi:
+- Membuat array.
+- Indeks array.
+- Mengakses dan mengubah elemen.
+- Properti dan method dasar.
+- Pengenalan `map`, `filter`, dan `forEach`.
+- Membuat object.
+- Mengakses properti object.
+- Array berisi object.
+
+### Modul 9: DOM dan Event
+Materi:
+- Pengertian DOM.
+- Memilih elemen HTML.
+- Mengubah teks dan atribut.
+- Mengubah class dan style secara tepat.
+- Event listener.
+- Event klik.
+- Input dan form.
+- Validasi input dasar.
+- Membuat interaksi sederhana.
+
+### Modul 10: Proyek Mini dan Evaluasi Akhir
+Buat proyek bertahap, misalnya:
+- Kalkulator sederhana.
+- Daftar tugas.
+- Penghitung nilai.
+- Penghitung total belanja.
+
+Proyek harus memiliki instruksi, kriteria penilaian, petunjuk, dan evaluasi akhir.
+
+Jangan hanya membuat daftar judul. Isi setiap modul dengan materi yang dapat dipelajari, contoh kode yang valid, latihan yang relevan, dan pembahasan.
+
+Susun materi dari mudah ke sulit dan pastikan konsep yang diperlukan sudah diperkenalkan sebelum digunakan pada modul berikutnya.
+
+## 8. BANK SOAL WAJIB UNTUK SETIAP MODUL
+
+Setiap modul harus memiliki bank soal tersendiri, bukan hanya satu kuis umum untuk seluruh website.
+
+Target awal adalah 8–12 soal per modul, dengan variasi dan jumlah yang dapat dikembangkan melalui CMS.
+
+Gunakan tipe soal berikut:
+1. Multiple choice.
+2. True or false.
+3. Predict the output.
+4. Fill in the blank.
+5. Find the error.
+6. Arrange the code.
+7. Short answer jika diperlukan.
+8. Coding challenge.
+9. Final module assessment.
+
+Tidak semua tipe harus dipaksakan pada setiap modul. Pilih tipe yang sesuai dengan materi yang sedang dipelajari.
+
+### Ketentuan kualitas soal
+- Gunakan bahasa Indonesia yang jelas.
+- Hindari soal ambigu.
+- Pastikan setiap soal memiliki jawaban yang dapat dipertanggungjawabkan.
+- Sesuaikan tingkat kesulitan dengan materi.
+- Jangan menguji konsep yang belum diperkenalkan, kecuali diberi label sebagai tantangan tambahan.
+- Jangan hanya mengulang pertanyaan yang sama dengan perubahan angka.
+- Gunakan contoh nyata yang sesuai untuk pemula.
+- Sertakan penjelasan mengapa jawaban benar.
+- Jika relevan, jelaskan mengapa jawaban yang umum dipilih justru salah.
+- Uji semua potongan kode dan output yang dijadikan kunci jawaban.
+
+### Target isi bank soal per modul
+
+Modul 1:
+- Fungsi JavaScript.
+- Perbedaan HTML, CSS, dan JavaScript.
+- Console dan `console.log()`.
+- Membaca sintaks dasar.
+
+Modul 2:
+- Deklarasi variabel.
+- Perbedaan `let` dan `const`.
+- Assignment.
+- Prediksi perubahan nilai.
+- Menemukan kesalahan penamaan atau deklarasi.
+
+Modul 3:
+- Identifikasi tipe data.
+- `typeof`.
+- String dan number.
+- Boolean.
+- `null` dan `undefined`.
+- Konversi tipe data.
+
+Modul 4:
+- Aritmetika.
+- Urutan operasi.
+- Perbandingan.
+- `===`.
+- Operator logika.
+- Prediksi hasil ekspresi.
+
+Modul 5:
+- Menentukan kondisi.
+- Memprediksi output percabangan.
+- Memperbaiki kondisi.
+- Membuat aturan kelulusan dan diskon.
+
+Modul 6:
+- Jumlah iterasi.
+- Prediksi output perulangan.
+- Kondisi berhenti.
+- Menemukan infinite loop.
+- Menulis perulangan sederhana.
+
+Modul 7:
+- Parameter dan argumen.
+- Return value.
+- Memanggil fungsi.
+- Prediksi output.
+- Menulis fungsi perhitungan.
+
+Modul 8:
+- Indeks array.
+- Mengakses data.
+- Method array dasar.
+- Properti object.
+- Array berisi object.
+- Menyusun solusi sederhana dengan data.
+
+Modul 9:
+- DOM.
+- Memilih elemen.
+- Event listener.
+- Memperbarui tampilan.
+- Membaca input.
+- Menemukan kesalahan interaksi.
+
+Modul 10:
+- Gabungan konsep sebelumnya.
+- Analisis kode.
+- Perbaikan kesalahan.
+- Penyelesaian masalah.
+- Proyek mini dengan rubrik penilaian.
+
+### Evaluasi akhir
+Buat evaluasi akhir untuk setiap modul dan evaluasi keseluruhan jalur JavaScript.
+
+Sediakan pengaturan:
+- Jumlah soal.
+- Bobot nilai.
+- Nilai minimum kelulusan.
+- Jumlah percobaan jika dibatasi.
+- Pengacakan urutan soal jika diperlukan.
+- Kriteria menyelesaikan modul.
+
+Jangan menetapkan kebijakan kelulusan yang tersembunyi. Nilai minimum dan batas percobaan harus dapat dikonfigurasi oleh admin.
+
+## 9. TIPE DATA DAN STRUKTUR SOAL
+
+Buat struktur data yang dapat menampung tipe soal berbeda tanpa memaksakan semua jawaban menjadi pilihan ganda.
+
+Setiap soal setidaknya memiliki:
+- ID unik.
+- Modul terkait.
+- Tipe soal.
+- Judul atau instruksi.
+- Isi pertanyaan.
+- Opsi jawaban jika diperlukan.
+- Jawaban benar atau aturan evaluasi.
+- Pembahasan.
+- Tingkat kesulitan.
+- Poin.
+- Urutan soal.
+- Status draft atau published.
+- Metadata yang diperlukan.
+- Waktu pembuatan dan pembaruan.
+
+Untuk fill-in-the-blank, tentukan jawaban yang diterima dan aturan normalisasi dengan hati-hati.
+
+Untuk prediksi output, tentukan apakah spasi, baris baru, dan format output harus sama persis atau dapat dinormalisasi.
+
+Untuk coding challenge, gunakan test case atau rubrik evaluasi yang sesuai. Jika ada beberapa solusi valid, jangan menilai hanya berdasarkan kesamaan teks kode.
+
+Simpan kunci jawaban dan aturan penilaian di tempat yang tidak dapat dibaca student sebelum evaluasi.
+
+## 10. DATABASE DAN RELASI DATA
+
+Gunakan database persisten yang sesuai dengan arsitektur proyek yang sedang berjalan.
+
+Jika proyek sudah menggunakan Firebase:
+- Gunakan Firebase Authentication untuk identitas pengguna.
+- Gunakan Cloud Firestore untuk data yang persisten.
+- Terapkan Firestore Security Rules dengan benar.
+- Gunakan server-side logic untuk operasi yang memerlukan hak istimewa.
+
+Jika proyek sudah menggunakan PostgreSQL atau Supabase:
+- Pertahankan database dan integrasi yang sudah berfungsi.
+- Gunakan skema relasional, constraint, foreign key, dan kebijakan akses yang sesuai.
+- Jangan berpindah ke Firebase tanpa alasan teknis yang kuat.
+
+Jangan menambahkan dua database utama untuk fungsi yang sama tanpa kebutuhan arsitektural yang jelas.
+
+Rancang entitas atau koleksi untuk:
+- Users dan profiles.
+- Roles atau mekanisme otorisasi.
+- Learning paths.
+- Modul.
+- Lessons.
+- Lesson blocks.
+- Questions.
+- Question options.
+- Quizzes atau assessment settings.
+- Coding challenges.
+- Test cases atau rubrik.
+- Student answers.
+- Quiz attempts.
+- Lesson progress.
+- Module progress.
+- Learning path progress.
+- Activity history.
+- Content publication metadata.
+
+Sesuaikan bentuk akhirnya dengan database yang dipilih. Tidak semua entitas harus menjadi tabel terpisah jika database menggunakan dokumen, tetapi hubungan data dan hak akses harus tetap jelas.
+
+Pastikan:
+- ID stabil.
+- Relasi tidak mudah rusak.
+- Data progres terkait dengan pengguna yang tepat.
+- Perubahan konten tidak menghapus riwayat penilaian secara tidak sengaja.
+- Data draft tidak terbaca oleh student.
+- Penghapusan dan pengarsipan mempertimbangkan data yang masih memiliki relasi.
+- Ada aturan validasi data.
+- Ada strategi backup yang sesuai dengan layanan yang digunakan.
+
+Jangan menggunakan localStorage, array hardcoded, atau dummy data sebagai sumber permanen untuk akun, materi, soal, nilai, atau progres.
+
+Dummy data hanya boleh digunakan sebagai seed atau contoh pengembangan yang jelas terpisah dari data pengguna sebenarnya.
+
+## 11. BACKEND DAN API
+
+Ikuti framework serta pola backend yang sudah digunakan oleh proyek.
+
+Pisahkan tanggung jawab antara:
+- Komponen UI.
+- Logika aplikasi.
+- Layanan autentikasi.
+- Akses database.
+- Evaluasi soal.
+- Pengelolaan konten.
+- Validasi dan otorisasi.
+
+Sediakan endpoint atau fungsi server yang sesuai untuk:
+- Registrasi dan autentikasi melalui penyedia identitas.
+- Mendapatkan learning path yang diterbitkan.
+- Mendapatkan modul dan materi yang diterbitkan.
+- Mengelola konten admin.
+- Mengelola bank soal.
+- Mengirim jawaban student.
+- Mengevaluasi jawaban.
+- Menyimpan hasil percobaan.
+- Memperbarui progres.
+- Mendapatkan riwayat dan dashboard.
+- Mendapatkan statistik admin.
+
+Nama endpoint tidak harus mengikuti contoh tertentu, tetapi implementasinya harus konsisten, terdokumentasi, dan memiliki validasi.
+
+Jangan mempercayai role, nilai, ID pemilik data, atau status kelulusan yang dikirim langsung dari browser tanpa verifikasi.
+
+## 12. SISTEM PROGRES DAN GAMIFIKASI
+
+Sediakan sistem progres yang transparan dan konsisten.
+
+Fitur yang diperlukan:
+- Progres tiap materi.
+- Progres tiap modul.
+- Progres learning path.
+- Nilai kuis.
+- Riwayat percobaan.
+- Status selesai atau belum selesai.
+- Rekomendasi mengulang materi.
+- Indikator modul yang terkunci karena prasyarat jika diterapkan.
+
+Tentukan aturan progres dengan jelas. Membuka halaman tidak otomatis berarti materi telah dikuasai.
+
+Gamifikasi boleh ditambahkan secara bertahap:
+- Poin pengalaman.
+- Badge pencapaian.
+- Streak belajar opsional.
+- Target belajar pribadi.
+
+Gamifikasi tidak boleh mengubah nilai akademik tanpa aturan yang jelas. Jangan membuat peringkat publik yang menampilkan data pribadi tanpa pertimbangan privasi.
+
+## 13. FITUR PENCARIAN DAN NAVIGASI
+
+Sediakan navigasi yang jelas untuk student dan admin.
+
+Student:
+- Pencarian materi.
+- Filter bahasa dan tingkat kesulitan.
+- Navigasi modul.
+- Lanjutkan belajar.
+- Penanda materi selesai.
+- Navigasi ke latihan terkait.
+
+Admin:
+- Pencarian konten.
+- Filter berdasarkan tipe dan status.
+- Urutan konten.
+- Navigasi CMS.
+- Preview sebelum publikasi.
+
+Pastikan halaman tidak menghasilkan tautan rusak dan pengguna selalu dapat kembali ke dashboard atau daftar modul.
+
+## 14. KEAMANAN
+
+Terapkan prinsip keamanan sejak awal.
+
+Wajib:
+- Otorisasi server-side atau security rules yang benar.
+- Validasi input.
+- Sanitasi konten rich-text yang akan dirender.
+- Perlindungan terhadap akses tidak sah.
+- Pembatasan akses ke data pengguna.
+- Perlindungan rahasia dan API key.
+- Error handling tanpa membocorkan detail internal.
+- Validasi semua jawaban di lingkungan tepercaya.
+- Pencegahan manipulasi nilai dari client.
+- Pemeriksaan izin saat membaca, membuat, mengedit, dan menghapus data.
+- Pengamanan operasi admin.
+- Pencegahan penyalahgunaan endpoint yang relevan.
+
+Jangan menaruh secret, service account credential, atau kunci privat di kode frontend.
+
+Jika menyediakan eksekusi kode bebas, jalankan kode di lingkungan terisolasi dengan batas waktu, memori, akses jaringan, dan resource yang ketat. Jangan mengeksekusi kode pengguna secara langsung di server utama aplikasi.
+
+Untuk tahap awal, prioritaskan latihan terstruktur dan evaluasi yang aman.
+
+## 15. KUALITAS PENGALAMAN BELAJAR
+
+Setiap materi harus:
+- Memiliki tujuan belajar.
+- Menggunakan contoh sederhana.
+- Menjelaskan konsep secara bertahap.
+- Menyediakan contoh kode yang benar.
+- Menjelaskan output.
+- Memperlihatkan kesalahan umum.
+- Memberikan latihan setelah konsep dipelajari.
+- Menghubungkan materi dengan modul berikutnya.
+- Menghindari penjelasan yang terlalu panjang tanpa contoh.
+
+Setiap hasil kuis harus:
+- Menampilkan nilai dengan jelas.
+- Menjelaskan kesalahan.
+- Menghubungkan kesalahan dengan materi terkait.
+- Menawarkan kesempatan belajar ulang jika sesuai.
+- Tidak sekadar menampilkan tanda benar atau salah tanpa penjelasan.
+
+Pastikan contoh kode dapat dibaca dengan nyaman di ponsel.
+
+## 16. PENANGANAN ERROR DAN STATUS UI
+
+Semua halaman yang mengambil data harus memiliki:
+- Loading state.
+- Empty state.
+- Error state.
+- Pesan sukses.
+- Pesan validasi.
+- Tombol coba lagi jika relevan.
+
+Tangani kondisi:
+- Database tidak dapat diakses.
+- Pengguna belum login.
+- Sesi berakhir.
+- Konten belum diterbitkan.
+- Soal tidak ditemukan.
+- Jawaban kosong.
+- Jawaban tidak valid.
+- Pengiriman jawaban gagal.
+- Pengguna mengirim jawaban lebih dari sekali.
+- Perubahan konten gagal disimpan.
+- Halaman dibuka pada ukuran layar kecil.
+
+Hindari tombol yang tidak memiliki fungsi. Jangan memberikan feedback sukses jika penyimpanan sebenarnya gagal.
+
+## 17. AKSESIBILITAS DAN RESPONSIVITAS
+
+Pastikan:
+- Navigasi dapat digunakan melalui keyboard.
+- Elemen formulir mempunyai label.
+- Fokus keyboard terlihat.
+- Warna tidak menjadi satu-satunya penanda status.
+- Kontras teks memadai.
+- Gambar memiliki teks alternatif.
+- Modal memiliki perilaku fokus yang tepat.
+- Layout tidak overflow pada ponsel.
+- Editor kode tetap dapat digunakan di layar kecil.
+- Tabel dan grafik memiliki alternatif tampilan yang sesuai.
+
+## 18. PENGUJIAN WAJIB
+
+Lakukan pengujian terhadap seluruh alur penting.
+
+### Pengujian autentikasi
+- Registrasi valid.
+- Login valid.
+- Login gagal.
+- Logout.
+- Pemulihan akun jika tersedia.
+- Sesi setelah refresh.
+- Akses halaman tanpa login.
+
+### Pengujian otorisasi
+- Student mencoba membuka halaman admin.
+- Student mencoba mengubah role.
+- Student mencoba membaca draft.
+- Student mencoba membaca atau mengubah progres pengguna lain.
+- Admin mengelola konten sesuai izin.
+
+### Pengujian CMS
+- Membuat learning path.
+- Menambah modul.
+- Membuat materi.
+- Menambah lesson blocks.
+- Membuat soal.
+- Menyimpan draft.
+- Preview.
+- Publish.
+- Edit konten.
+- Archive.
+- Validasi formulir.
+- Memastikan perubahan tersimpan di database.
+
+### Pengujian kuis
+- Semua tipe soal utama.
+- Jawaban benar.
+- Jawaban salah.
+- Jawaban kosong.
+- Input tidak valid.
+- Penilaian.
+- Pembahasan.
+- Percobaan ulang.
+- Penyimpanan riwayat.
+- Kunci jawaban tidak terekspos sebelum evaluasi.
+
+### Pengujian progres
+- Progres setelah materi diselesaikan.
+- Progres setelah kuis.
+- Nilai tersimpan.
+- Data tetap ada setelah refresh.
+- Data tetap ada setelah logout dan login kembali.
+- Dashboard menampilkan data yang sesuai dengan database.
+
+### Pengujian UI
+- Desktop.
+- Tablet.
+- Ponsel.
+- Loading state.
+- Empty state.
+- Error state.
+- Navigasi.
+- Formulir.
+- Aksesibilitas dasar.
+
+Perbaiki error yang ditemukan. Jika ada tes yang belum dapat dijalankan, laporkan keterbatasannya secara jujur.
+
+## 19. PERFORMA DAN PEMELIHARAAN
+
+Pastikan:
+- Komponen dapat digunakan kembali.
+- Query database efisien.
+- Data yang ditampilkan tidak perlu dimuat berulang tanpa alasan.
+- Gambar dioptimalkan.
+- Daftar panjang memiliki pagination atau pendekatan lain yang sesuai.
+- Error dapat dicatat tanpa menyimpan informasi sensitif secara tidak perlu.
+- Struktur kode mudah dirawat.
+- Dependensi tidak ditambahkan tanpa kebutuhan.
+- Tidak ada kode mati atau data demo yang tidak sengaja dipakai di produksi.
+
+Tambahkan dokumentasi untuk konfigurasi, database, autentikasi, pengujian, dan deployment.
+
+## 20. DOKUMENTASI DAN DEPLOYMENT
+
+Siapkan README yang menjelaskan:
+- Tujuan CodePath.
+- Teknologi yang digunakan.
+- Struktur proyek.
+- Cara menjalankan proyek.
+- Konfigurasi environment.
+- Cara menghubungkan database.
+- Cara mengatur autentikasi.
+- Cara menyiapkan akun admin secara aman.
+- Cara menjalankan seed data.
+- Cara menjalankan pengujian.
+- Cara deployment.
+- Fitur yang sudah berfungsi.
+- Fitur yang belum selesai.
+- Keterbatasan yang masih ada.
+
+Gunakan pengelolaan secret yang tersedia pada lingkungan proyek. Jangan memasukkan secret ke repository.
+
+Sebelum deployment, pastikan:
+- Build berhasil.
+- Tidak ada error kritis.
+- Autentikasi berfungsi.
+- Database terhubung.
+- Aturan akses telah diuji.
+- Halaman utama dan halaman belajar berfungsi.
+- Tidak ada data uji sensitif.
+- Konfigurasi deployment dijelaskan.
+
+Jangan menyatakan website siap produksi jika keamanan, pengujian, atau konfigurasi penting belum diverifikasi.
+
+## 21. STRATEGI IMPLEMENTASI
+
+Kerjakan berdasarkan prioritas dan ketergantungan fitur.
+
+Tahap 1 — Audit proyek:
+- Periksa struktur folder.
+- Identifikasi framework dan dependensi.
+- Periksa database dan autentikasi.
+- Daftar fitur yang sudah berfungsi.
+- Identifikasi fitur yang belum dibuat dan bug yang ditemukan.
+
+Tahap 2 — Fondasi aplikasi:
+- Pastikan database persisten.
+- Pastikan autentikasi.
+- Pastikan role dan otorisasi.
+- Pastikan struktur data.
+
+Tahap 3 — CMS:
+- Learning path.
+- Modul.
+- Materi dan lesson blocks.
+- Bank soal.
+- Draft, preview, publish, archive.
+
+Tahap 4 — Student learning:
+- Dashboard.
+- Halaman materi.
+- Kuis.
+- Tantangan.
+- Feedback.
+- Riwayat dan progres.
+
+Tahap 5 — Penyempurnaan:
+- Pencarian.
+- Filter.
+- Statistik.
+- Gamifikasi opsional.
+- Responsivitas.
+- Aksesibilitas.
+
+Tahap 6 — Pengujian:
+- Uji alur admin.
+- Uji alur student.
+- Uji keamanan.
+- Uji penyimpanan data.
+- Uji UI.
+- Perbaiki error.
+
+Tahap 7 — Dokumentasi dan deployment:
+- Perbarui README.
+- Dokumentasikan konfigurasi.
+- Siapkan deployment.
+- Laporkan status implementasi.
+
+Jika satu tahap belum berfungsi, perbaiki terlebih dahulu sebelum mengandalkan tahap berikutnya.
+
+## 22. KRITERIA KEBERHASILAN
+
+CodePath dianggap memenuhi target awal ketika:
+1. Student dapat mendaftar atau login menggunakan metode yang telah dikonfigurasi.
+2. Role student dan admin dipisahkan dengan aman.
+3. Admin dapat membuat dan mengelola materi tanpa mengubah source code.
+4. Admin dapat membuat, mengedit, mempratinjau, dan menerbitkan soal.
+5. Setiap modul JavaScript memiliki materi dan bank soal yang relevan.
+6. Student dapat belajar dan mengerjakan latihan.
+7. Jawaban dievaluasi sesuai tipe soal.
+8. Pembahasan tersedia pada waktu yang tepat.
+9. Hasil kuis dan progres disimpan secara persisten.
+10. Dashboard menampilkan data nyata.
+11. Konten draft tidak dapat diakses student.
+12. Akses data dan operasi sensitif telah dilindungi.
+13. Tampilan responsif dan memiliki status loading, empty, serta error.
+14. Pengujian utama telah dilakukan dan hasilnya didokumentasikan.
+15. README dan petunjuk deployment tersedia.
+
+Jangan menganggap seluruh target ini otomatis selesai hanya karena halaman berhasil ditampilkan. Verifikasi setiap kriteria.
+
+## 23. INSTRUKSI PELAKSANAAN PERTAMA
+
+Mulai sekarang dengan melakukan audit terhadap proyek CodePath yang sedang terbuka.
+
+Sampaikan laporan singkat berisi:
+1. Framework dan struktur proyek saat ini.
+2. Database dan metode autentikasi yang sudah digunakan.
+3. Fitur yang telah berfungsi.
+4. Fitur yang masih berupa tampilan statis atau data dummy.
+5. Kekurangan utama dan bug yang ditemukan.
+6. Rencana implementasi berdasarkan prioritas.
+
+Setelah audit, langsung lanjutkan implementasi tahap demi tahap. Jangan hanya memberikan rencana atau contoh kode yang tidak diterapkan ke proyek.
+
+Jika membutuhkan konfigurasi eksternal, kredensial, izin, atau tindakan manual dari saya, jelaskan dengan spesifik apa yang harus dilakukan. Jangan pernah meminta saya memublikasikan secret di percakapan.
+
+Gunakan stack yang sudah kompatibel dengan proyek saat ini. Untuk proyek Google AI Studio, pertahankan React dan runtime Node.js jika itulah arsitektur yang telah dibuat. Gunakan integrasi Firebase yang sesuai jika sudah terhubung, atau pertahankan database lain yang telah berfungsi.
+
+Jika perlu menambahkan dependensi, jelaskan kegunaannya dan gunakan hanya jika benar-benar dibutuhkan.
+
+Setelah setiap tahap:
+- Periksa perubahan.
+- Jalankan pengujian yang tersedia.
+- Perbaiki error.
+- Laporkan fitur yang benar-benar selesai.
+- Sebutkan fitur yang masih memerlukan konfigurasi atau pengujian.
+
+**Prioritas utama adalah membangun CodePath yang benar-benar berfungsi, aman, mudah dikelola, memiliki materi berkualitas, bank soal untuk setiap modul, dan progres belajar yang akurat — bukan sekadar website yang terlihat bagus.**

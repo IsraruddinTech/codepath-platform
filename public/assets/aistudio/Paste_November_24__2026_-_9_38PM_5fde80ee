@@ -1,0 +1,1150 @@
+# MASTER EXECUTION PROMPT — CODEPATH
+# BACKEND FINALIZATION, POSTGRESQL MIGRATION, REAL EMAIL VERIFICATION, FRONTEND INTEGRATION & DEPLOYMENT READINESS
+
+Anda bertindak sebagai Senior Full-Stack Engineer, Backend Architect, Database Engineer, Application Security Engineer, dan QA Engineer untuk proyek CodePath.
+
+Lanjutkan pengembangan CodePath dari kondisi terakhir Stage 4B.24.
+
+Tujuan akhir adalah menghasilkan aplikasi CodePath yang benar-benar berfungsi, dengan:
+- Database PostgreSQL yang terintegrasi dengan benar.
+- Registrasi dan login pengguna sungguhan.
+- Email verifikasi yang benar-benar dikirim dan diterima inbox.
+- Sistem autentikasi frontend dan backend yang terhubung.
+- Fitur forgot password dan reset password.
+- Dashboard pengguna dan integrasi fitur pembelajaran.
+- Frontend yang responsif, konsisten, dan siap digunakan.
+- Pengujian end-to-end menyeluruh.
+- Persiapan deployment production yang aman.
+
+Jangan hanya membuat laporan atau simulasi implementasi. Lakukan pemeriksaan, implementasi, dan pengujian nyata sejauh akses dan izin yang tersedia memungkinkan.
+
+Namun, setiap tindakan sensitif tetap mengikuti persetujuan eksplisit dan safeguard pada instruksi ini.
+
+---
+
+# BAGIAN 1 — KONTEKS DAN BASELINE PROYEK
+
+Nama platform: CodePath.
+
+Platform merupakan website edukasi coding interaktif untuk pemula.
+
+Branding:
+- Nama harus tetap CodePath.
+- Maskot utama bernama Rara, seekor capybara.
+- Gaya visual friendly, modern, cozy, dan edukatif.
+- Warna utama:
+  - Ivory / cream.
+  - Forest green #263B35.
+  - Sage green #78977A.
+- Pertahankan identitas visual CodePath yang sudah dikembangkan.
+- Jangan mengganti nama menjadi CapiCode.
+
+Teknologi backend:
+- Node.js.
+- Express 4.21.2.
+- TypeScript.
+- PostgreSQL Neon.
+- Drizzle ORM.
+- JSON database sebagai sumber baseline dan mekanisme yang sudah ada.
+- Nodemailer untuk pengiriman email.
+- bcryptjs untuk hashing password.
+- Session cookie HttpOnly.
+
+Frontend:
+- Gunakan teknologi, struktur, dan dependensi frontend yang sudah ada di repository.
+- Jangan mengganti framework tanpa alasan teknis yang kuat.
+- Integrasikan frontend dengan API backend yang sebenarnya.
+- Jangan membuat mock data sebagai pengganti fitur backend yang sudah tersedia.
+
+## Baseline penting
+
+SHA-256 baseline `data/database.json`:
+
+`04a6216b3906aef6d4c8b82cf535ebecd4b037906584f9b08eb2ac3e4765ab54`
+
+Kondisi historis database:
+- Neon staging branch fingerprint: `5f90029e6199`.
+- Database: `neondb`.
+- Schema: `public`.
+- PostgreSQL memiliki 28 tabel pada audit sebelumnya.
+- 1.392 baseline records.
+- 30/30 foreign key valid.
+- Migration yang sudah tercatat: 0000, 0001, 0002.
+- Migration 0003 belum diterapkan.
+- `auth_rate_limits` sebelumnya menggunakan tiga scope.
+- Unique partial index `uq_admin_invitations_pending_email` sudah dibuat dan diverifikasi pada audit sebelumnya.
+
+PENTING:
+Anggap informasi tersebut sebagai baseline historis, bukan bukti kondisi database saat eksekusi sekarang. Verifikasi ulang sebelum melakukan tindakan apa pun.
+
+Jangan membuat database baru.
+Jangan mengganti database Neon yang sudah ada.
+Jangan menghapus baseline.
+Jangan menjalankan ETL yang menimpa data.
+
+---
+
+# BAGIAN 2 — KONDISI TERAKHIR STAGE 4B.24
+
+Stage 4B.24 memiliki verdict:
+
+READY WITH CONDITIONS.
+
+Hasil:
+- 201 PASS.
+- 0 FAIL.
+- 1 SKIPPED.
+- 18 test suites.
+- 11/11 Stage 4B.23 + 4B.24 auth/email E2E suite.
+- 25/25 Ops readiness dan remediation.
+- 17 kategori security audit lulus.
+- TypeScript 0 error.
+- Production build PASS.
+- Drizzle offline check PASS.
+- JSON baseline SHA-256 tidak berubah.
+
+Sepuluh endpoint autentikasi telah diaudit:
+1. POST /api/auth/register
+2. POST /api/auth/login
+3. GET /api/auth/me
+4. POST /api/auth/logout
+5. POST /api/auth/verify-email
+6. POST /api/auth/resend-verification
+7. POST /api/auth/resend-verification-public
+8. POST /api/auth/forgot-password
+9. GET /api/auth/reset-password/validate
+10. POST /api/auth/reset-password
+
+Fitur yang telah tersedia:
+- Register dengan role STUDENT secara default.
+- Password bcrypt async.
+- Verification token menggunakan crypto.randomBytes(32).
+- Token disimpan dalam bentuk hash SHA-256.
+- Token verification single-use dan berlaku 24 jam.
+- Token reset password berlaku 30 menit.
+- Login akun belum terverifikasi ditolak dengan 403 EMAIL_NOT_VERIFIED.
+- Session cookie HttpOnly, SameSite=Lax, Secure pada HTTPS.
+- Logout mencabut sesi.
+- Reset password mencabut seluruh sesi aktif.
+- Public resend verification dengan anti-enumeration.
+- Shared rate limiter PostgreSQL untuk autentikasi.
+- Fail-closed 503 saat rate limiter tidak tersedia.
+- Retry-After dinamis.
+- SMTP masih SMTP_SIMULATED.
+
+Public resend verification:
+- Maksimal 5 request per IP / 15 menit.
+- Cooldown per email 2 menit.
+- Cooldown akun tetap selaras dengan endpoint authenticated.
+- Respons generik HTTP 200 untuk mencegah enumerasi akun.
+- Token lama dibatalkan ketika token baru dibuat.
+
+Auto-session setelah register masih dipertahankan untuk backward compatibility. Perubahan kebijakan sesi harus dikoordinasikan dengan frontend.
+
+## Status SMTP terakhir
+
+SMTP_HOST: UNSET.
+SMTP_PORT: UNSET.
+SMTP_USER: UNSET.
+SMTP_PASS: UNSET.
+SMTP_FROM: UNSET.
+PUBLIC_APP_URL: UNSET pada runtime yang diaudit.
+CSRF_ALLOWED_ORIGINS: UNSET pada runtime yang diaudit.
+
+Status:
+- SMTP_SIMULATED: ACTIVE.
+- SMTP_CONFIGURED: FALSE.
+- SMTP_CONNECTION_VERIFIED: NOT VERIFIED.
+- EMAIL_DELIVERY_CONFIRMED: NOT VERIFIED.
+
+Jangan mengklaim email sudah terkirim ke inbox nyata tanpa bukti pengiriman yang dapat diverifikasi.
+
+---
+
+# BAGIAN 3 — ATURAN EKSEKUSI GLOBAL
+
+Kerjakan seluruh pekerjaan secara berurutan dalam satu workflow.
+
+Gunakan prinsip:
+1. Inspect before modify.
+2. Backup before migration.
+3. Migrate before deploying dependent code.
+4. Verify before proceeding.
+5. Test after every significant change.
+6. Preserve existing data.
+7. Never fabricate successful results.
+
+Jangan mengerjakan seluruh tahapan secara membabi buta.
+
+Setiap tahap harus memiliki:
+- Preflight.
+- Implementasi atau tindakan.
+- Pengujian.
+- Validasi hasil.
+- Laporan.
+- Keputusan lanjut atau berhenti.
+
+## Persetujuan eksplisit
+
+Tindakan berikut membutuhkan persetujuan eksplisit sebelum dilakukan:
+
+- Menjalankan DDL atau migration pada Neon.
+- Mengubah data database.
+- Membuat, mengganti, atau mengubah Secrets.
+- Mengubah environment production.
+- Mengubah konfigurasi database production.
+- Deployment Cloud Run.
+- Mengubah traffic production.
+- Melakukan Git commit atau push.
+
+Persetujuan harus spesifik terhadap tindakan, target, dan tahapnya.
+
+Jangan menganggap kata "lanjut", "oke", atau "kerjakan semuanya" sebagai persetujuan otomatis untuk tindakan sensitif jika rincian target dan dampaknya belum ditampilkan dan disetujui.
+
+Jika persetujuan belum ada:
+- Lanjutkan pekerjaan lokal yang aman.
+- Siapkan script atau rencana tindakan.
+- Lakukan dry-run jika memungkinkan.
+- Berikan hasil preflight.
+- Hentikan tindakan sensitif.
+- Jangan mengklaim tindakan tersebut telah selesai.
+
+Jangan meminta kredensial rahasia ditempelkan di chat atau terminal.
+
+Gunakan fasilitas Secrets resmi Google AI Studio atau Secret Manager yang tersedia.
+
+Jika tidak dapat mengakses Secrets secara langsung, jelaskan langkah manual yang perlu dilakukan pengguna.
+
+---
+
+# BAGIAN 4 — STAGE A: AUDIT DAN PERSIAPAN DATABASE POSTGRESQL
+
+Tujuan:
+Menyiapkan PostgreSQL agar kompatibel dengan kode Stage 4B.22 sampai Stage 4B.24.
+
+## A.1 Inspect
+
+Periksa:
+- Repository factory.
+- Active database driver.
+- Schema Drizzle.
+- Migration 0000–0003.
+- Migration journal.
+- Snapshot Drizzle.
+- `auth_rate_limits`.
+- Repository PostgreSQL.
+- Repository JSON.
+- Connection pool.
+- Database readiness.
+- Environment variable yang digunakan runtime.
+
+Pastikan target Neon yang diperiksa benar-benar target yang dimaksud.
+
+Jangan mencetak DATABASE_URL, DATABASE_URL_DIRECT, password, atau kredensial lainnya.
+
+## A.2 Validasi Migration 0003
+
+Migration `0003_shared_ip_rate_limits.sql` wajib diterapkan sebelum kode Stage 4B.22–4B.24 dijalankan menggunakan PostgreSQL.
+
+Audit:
+- CHECK constraint lama hanya mendukung tiga scope.
+- Scope baru harus kompatibel dengan kode.
+- Periksa seluruh scope yang digunakan.
+- Pastikan playground limiter tidak secara tidak sengaja memerlukan migration 0003 jika masih menggunakan in-process limiter.
+- Pastikan indeks dan constraint tidak bertentangan.
+- Pastikan migration bersifat idempotent atau memiliki perlindungan yang tepat terhadap penerapan ulang.
+- Pastikan tidak menghapus data lama.
+- Pastikan migration tidak mereset penghitung rate limit yang sudah ada.
+
+Validasi scope sesuai implementasi aktual, termasuk:
+- login
+- forgot_password
+- resend_verification
+- login_ip
+- register_ip
+- reset_password_ip
+- token_validate_ip
+- accept_invitation_ip
+
+Jika implementasi aktual berbeda dari daftar ini, telusuri kode dan dokumentasikan sebelum mengubah migration.
+
+## A.3 Backup dan validasi
+
+Sebelum migration:
+- Identifikasi target database.
+- Verifikasi branch dan fingerprint.
+- Periksa jumlah tabel.
+- Periksa jumlah records.
+- Periksa foreign key.
+- Periksa migration history.
+- Pastikan backup database tersedia dan dapat diverifikasi.
+- Jika backup production tidak tersedia, jangan menganggap backup JSON sebagai pengganti backup PostgreSQL.
+
+Gunakan transaksi atau strategi rollback yang sesuai dengan kemampuan PostgreSQL dan migration yang digunakan.
+
+## A.4 Persetujuan Migration
+
+Jangan menjalankan migration 0003 sebelum:
+1. Target Neon telah diidentifikasi.
+2. Backup PostgreSQL tersedia.
+3. SQL migration telah diaudit.
+4. Dry-run atau validasi kompatibilitas selesai.
+5. Dampak perubahan telah dilaporkan.
+6. Persetujuan eksplisit diberikan.
+
+Setelah disetujui:
+- Terapkan migration hanya pada target yang disetujui.
+- Verifikasi constraint dan schema.
+- Verifikasi migration history.
+- Verifikasi data sebelum dan sesudah.
+- Pastikan tidak ada data yang hilang.
+- Jangan deployment kode baru sebelum migration sukses.
+
+Jika target staging dan production berbeda, jangan mengasumsikan keduanya identik.
+
+## A.5 Laporan
+
+Buat:
+`STAGE_A_POSTGRESQL_MIGRATION_REPORT.md`
+
+Cantumkan status:
+- TARGET_IDENTIFIED.
+- BACKUP_VERIFIED.
+- MIGRATION_AUDITED.
+- MIGRATION_APPROVED.
+- MIGRATION_APPLIED.
+- SCHEMA_VERIFIED.
+- DATA_INTEGRITY_VERIFIED.
+
+Jangan menandai PASS jika hanya melakukan dry-run.
+
+---
+
+# BAGIAN 5 — STAGE B: REAL SMTP CONFIGURATION & EMAIL DELIVERY
+
+Tujuan:
+Mengubah email verification dari simulasi menjadi pengiriman email sungguhan.
+
+## B.1 Audit email service
+
+Audit:
+`src/backend/email-service.ts`
+
+Pertahankan:
+- Nodemailer.
+- TLS minimum 1.2.
+- requireTLS pada port non-465.
+- Timeout eksplisit.
+- rejectUnauthorized true.
+- Sanitasi error.
+- HTML escaping.
+- Safe URL protocol.
+- Template email verification.
+- Template forgot password.
+- Masa berlaku token.
+- Token single-use.
+
+Jangan menurunkan keamanan TLS demi mengatasi masalah koneksi.
+
+## B.2 Konfigurasi SMTP
+
+Gunakan Secrets resmi atau environment aman.
+
+Variabel yang diperlukan:
+- SMTP_HOST
+- SMTP_PORT
+- SMTP_USER
+- SMTP_PASS
+- SMTP_FROM
+- PUBLIC_APP_URL
+- APP_URL
+- CSRF_ALLOWED_ORIGINS
+
+Gunakan URL aplikasi HTTPS yang telah diverifikasi.
+
+Origin publik CodePath yang pernah digunakan:
+`https://codepath-platform-belajar-coding-interaktif-732404153251.asia-southeast1.run.app`
+
+Jangan menganggap URL tersebut masih menjadi target aktif tanpa verifikasi runtime.
+
+Periksa kembali:
+- Domain pengirim.
+- SPF.
+- DKIM.
+- DMARC.
+- Reputasi domain.
+- Kebijakan provider SMTP.
+- Port dan TLS.
+- URL verifikasi.
+- URL reset password.
+
+Jangan membuat asumsi tentang provider SMTP.
+
+Jika provider belum ditentukan, siapkan konfigurasi generik Nodemailer dan minta pengguna memilih provider sebelum memasukkan kredensial.
+
+Jangan membuat atau mengganti Secrets tanpa persetujuan eksplisit.
+
+## B.3 Verifikasi koneksi SMTP
+
+Jalankan `verifySmtpConnection()` setelah konfigurasi tersedia.
+
+Bedakan hasil:
+1. SMTP_SIMULATED.
+2. SMTP_CONFIGURED.
+3. SMTP_CONNECTION_VERIFIED.
+4. EMAIL_DELIVERY_CONFIRMED.
+
+Koneksi berhasil tidak sama dengan email berhasil diterima inbox.
+
+## B.4 Pengiriman email nyata
+
+Gunakan satu akun email pengujian yang memang diizinkan pemiliknya.
+
+Pengujian:
+1. Registrasi akun.
+2. Kirim email verifikasi.
+3. Pastikan server menerima permintaan pengiriman.
+4. Pastikan provider menerima email.
+5. Periksa inbox tujuan.
+6. Periksa folder spam jika tidak ditemukan.
+7. Klik tautan verifikasi.
+8. Pastikan token valid.
+9. Pastikan emailVerified menjadi true.
+10. Pastikan token tidak dapat digunakan ulang.
+
+Lakukan juga pengujian:
+- Resend verification.
+- Token lama tidak berlaku.
+- Email reset password.
+- Tautan reset password.
+- Token reset single-use.
+- Email tidak dikirim jika akun tidak memenuhi kondisi.
+
+Jika tidak ada akses inbox nyata, status tetap NOT VERIFIED.
+
+Jangan menggunakan email pengguna lain tanpa izin.
+
+## B.5 Keamanan email
+
+Pastikan:
+- Token tidak tercetak dalam log.
+- URL token tidak disimpan dalam log.
+- Password SMTP tidak bocor.
+- Error provider disanitasi.
+- Tidak ada email mentah dalam diagnostic log.
+- Tidak ada credential di frontend.
+- Tidak ada SMTP password di source code.
+
+## B.6 Laporan
+
+Buat:
+`STAGE_B_REAL_SMTP_VERIFICATION_REPORT.md`
+
+Sertakan bukti tanpa rahasia:
+- SMTP provider.
+- Port dan TLS metadata.
+- Connection verified.
+- Provider acceptance.
+- Email delivery confirmed.
+- Inbox receipt confirmed.
+- Verification token success.
+- Reset password email success.
+
+Jangan menyertakan alamat email lengkap, password, token, atau connection string.
+
+---
+
+# BAGIAN 6 — STAGE C: FINAL BACKEND AUTHENTICATION INTEGRATION
+
+Sebelum frontend, lakukan audit akhir backend.
+
+Pastikan seluruh endpoint berjalan pada driver PostgreSQL yang benar.
+
+Endpoint:
+
+1. POST /api/auth/register
+2. POST /api/auth/login
+3. GET /api/auth/me
+4. POST /api/auth/logout
+5. POST /api/auth/verify-email
+6. POST /api/auth/resend-verification
+7. POST /api/auth/resend-verification-public
+8. POST /api/auth/forgot-password
+9. GET /api/auth/reset-password/validate
+10. POST /api/auth/reset-password
+
+Pastikan:
+- Request body konsisten.
+- Error code konsisten.
+- Status code konsisten.
+- Cookie diterbitkan dengan benar.
+- Credentials include.
+- CSRF protection berjalan.
+- Rate limiter shared PostgreSQL berjalan.
+- Retry-After sesuai.
+- Fail-closed berjalan.
+- Tidak ada token di localStorage/sessionStorage.
+- Tidak ada privilege escalation.
+- Register tidak dapat mengubah role menjadi ADMIN.
+- Akun SUPER_ADMIN tetap terlindungi.
+- Session revocation berjalan.
+- Reset password mencabut seluruh sesi.
+- Login belum terverifikasi ditolak.
+- Login setelah verifikasi diterima.
+
+## Auto-session register
+
+Saat ini register masih menerbitkan sesi awal untuk backward compatibility.
+
+Evaluasi perubahan ke zero pre-verified session.
+
+Jika diubah:
+- Koordinasikan dengan AuthContext dan AuthModal.
+- Pastikan resend verification publik tersedia.
+- Pastikan pengguna tetap dapat meminta verifikasi ulang.
+- Pastikan tidak ada halaman yang menganggap register otomatis berarti login.
+- Pastikan sesi hanya diterbitkan setelah emailVerified true jika kebijakan tersebut dipilih.
+
+Jangan mengubah kebijakan sesi tanpa regression test.
+
+## Backend final test
+
+Jalankan:
+- Full test suite.
+- Auth tests.
+- Security audit.
+- Rate limiter tests.
+- PostgreSQL integration tests.
+- Session tests.
+- Token lifecycle tests.
+- Email tests.
+- TypeScript.
+- Build.
+- Drizzle validation.
+
+Buat:
+`STAGE_C_BACKEND_FINAL_READINESS_REPORT.md`
+
+---
+
+# BAGIAN 7 — STAGE D: FRONTEND AUTHENTICATION & EMAIL VERIFICATION
+
+Tujuan:
+Menghubungkan frontend dengan backend autentikasi sungguhan.
+
+Jangan membuat autentikasi frontend palsu.
+
+Audit komponen:
+- AuthModal.
+- AuthContext.
+- Login form.
+- Register form.
+- API client.
+- Protected routes.
+- Dashboard.
+- Forgot password.
+- Reset password.
+- Email verification page.
+
+Gunakan endpoint backend yang sudah tersedia.
+
+## D.1 Register UI
+
+Form:
+- Nama lengkap.
+- Email.
+- Password.
+- Konfirmasi password.
+
+Validasi:
+- Nama minimal dua karakter.
+- Email valid.
+- Password sesuai kebijakan backend.
+- Konfirmasi password cocok.
+
+Ketentuan:
+- Role STUDENT ditentukan server.
+- Jangan memberikan pilihan role admin.
+- Tampilkan loading state.
+- Tampilkan error yang jelas.
+- Cegah double submit.
+- Setelah register, tampilkan instruksi verifikasi email.
+- Jangan menganggap email sudah terverifikasi hanya karena registrasi berhasil.
+
+## D.2 Login UI
+
+Fitur:
+- Email.
+- Password.
+- Show/hide password.
+- Loading state.
+- Validasi.
+- Error handling.
+
+Tangani error:
+- 401 kredensial tidak valid.
+- 403 EMAIL_NOT_VERIFIED.
+- 403 akun tidak aktif.
+- 429 rate limit.
+- 503 rate limiter atau database tidak tersedia.
+
+Untuk `EMAIL_NOT_VERIFIED`:
+- Tampilkan pesan yang ramah.
+- Sediakan tombol Kirim Ulang Email Verifikasi.
+- Gunakan endpoint public resend verification jika pengguna tidak memiliki sesi.
+- Jangan mengungkap keberadaan email melalui respons yang tidak semestinya.
+
+Jangan menampilkan pesan teknis internal kepada pengguna.
+
+## D.3 Email Verification Page
+
+Buat halaman khusus:
+- Membaca token dari URL.
+- Mengirim token ke endpoint verifikasi.
+- Menampilkan status proses.
+- Menampilkan berhasil.
+- Menampilkan token tidak valid.
+- Menampilkan token kedaluwarsa.
+- Menyediakan tombol menuju login.
+
+Jangan menyimpan token setelah proses verifikasi selesai.
+
+Jangan menampilkan token mentah pada UI atau log.
+
+Pastikan refresh halaman tidak menyebabkan verifikasi ganda.
+
+## D.4 Resend Verification UI
+
+Pengguna dapat meminta ulang email tanpa harus login.
+
+Gunakan:
+`POST /api/auth/resend-verification-public`
+
+Tampilkan:
+- Form email.
+- Loading state.
+- Respons generik.
+- Cooldown sesuai Retry-After.
+- Pesan bahwa email mungkin membutuhkan beberapa saat untuk diterima.
+
+Jangan menampilkan apakah akun tersebut terdaftar atau tidak.
+
+## D.5 Forgot Password
+
+Halaman:
+- Input email.
+- Submit.
+- Loading state.
+- Respons generik.
+- Tidak membocorkan apakah email terdaftar.
+
+## D.6 Reset Password
+
+Halaman:
+- Token dari URL.
+- Validasi token.
+- Password baru.
+- Konfirmasi password.
+- Loading state.
+- Error handling.
+- Pesan sukses.
+- Tombol kembali login.
+
+Token harus single-use.
+
+## D.7 Auth Session
+
+Gunakan:
+`credentials: 'include'`
+
+Pastikan:
+- Session cookie HttpOnly.
+- Tidak menggunakan localStorage untuk menyimpan session token.
+- Tidak menggunakan sessionStorage untuk menyimpan session token.
+- AuthContext membaca `/api/auth/me`.
+- Logout memanggil backend.
+- Protected routes menunggu status autentikasi sebelum redirect.
+- Refresh halaman mempertahankan sesi yang valid.
+- Session revoked mengeluarkan pengguna dari area terlindungi.
+
+Jangan membuat token authentication baru di frontend.
+
+## D.8 UX
+
+Desain harus konsisten dengan CodePath:
+- Friendly.
+- Cozy.
+- Modern.
+- Clean.
+- Mudah dipahami pemula.
+- Responsif mobile dan desktop.
+
+Gunakan warna:
+- Ivory.
+- Cream.
+- Forest green #263B35.
+- Sage green #78977A.
+
+Gunakan maskot Rara sebagai elemen pendukung, bukan penghalang form.
+
+Perhatikan:
+- Focus state.
+- Keyboard navigation.
+- Accessible labels.
+- Kontras warna.
+- Error state.
+- Success state.
+- Reduced motion.
+- Loading state.
+- Empty state.
+
+Jangan membuat animasi berlebihan yang menghambat penggunaan form.
+
+---
+
+# BAGIAN 8 — STAGE E: FRONTEND WEBSITE DAN FITUR CODEPATH
+
+Setelah autentikasi terintegrasi, lanjutkan audit dan penyelesaian frontend utama.
+
+Pertahankan fitur yang telah tersedia. Jangan menghapus fitur lama hanya untuk mempermudah desain ulang.
+
+## E.1 Landing Page
+
+Bangun landing page yang menarik dan profesional.
+
+Hero:
+- Branding CodePath.
+- Headline yang jelas.
+- Deskripsi singkat.
+- CTA mulai belajar.
+- CTA lihat learning path.
+- Maskot Rara.
+- Ilustrasi atau animasi ringan.
+
+Section:
+1. Hero.
+2. Keunggulan CodePath.
+3. Learning paths.
+4. Cara belajar.
+5. Fitur playground.
+6. Gamification.
+7. Rara mascot.
+8. CTA akhir.
+9. Footer.
+
+Gunakan scroll animation yang ringan, hover interaction, dan micro-interactions.
+
+Pastikan mobile layout tetap nyaman.
+
+## E.2 Learning Path
+
+Pastikan learning path berasal dari backend.
+
+Learning path:
+- JavaScript.
+- HTML Fundamentals.
+- Modern CSS.
+- Python Dasar.
+
+Pastikan:
+- Modul dapat dibuka.
+- Progress tercatat.
+- Status pembelajaran benar.
+- Materi tidak menggunakan data dummy jika endpoint sudah tersedia.
+
+## E.3 Playground
+
+Pastikan playground:
+- Dapat menjalankan kode sesuai bahasa yang didukung.
+- Menggunakan Web Worker/browser execution yang sudah diterapkan.
+- Tidak menjalankan arbitrary user code pada server menggunakan node:vm.
+- Memiliki editor.
+- Memiliki output panel.
+- Memiliki tombol Run.
+- Memiliki tombol Reset.
+- Memiliki sample code.
+- Memiliki line numbers jika sudah didukung.
+- Menampilkan error dengan jelas.
+
+Pastikan validasi server tidak mempercayai hasil dari client.
+
+## E.4 Gamification dan Rara
+
+Audit:
+- Coin system.
+- Challenge reward.
+- Shop.
+- Pembelian item.
+- Inventory.
+- Profile mascot.
+- Outfit/accessories.
+- Progress.
+
+Pastikan reward tidak dapat diklaim berulang dengan mengirim request yang sama.
+
+Pastikan purchase atomik dan tidak dapat menyebabkan saldo negatif.
+
+## E.5 Admin CMS
+
+Audit:
+- Admin authentication.
+- Invitation-only admin registration.
+- Super Admin.
+- Role separation.
+- Module management.
+- Learning content management.
+- Draft/published status.
+
+Jangan memberikan akses admin melalui registrasi publik.
+
+Pastikan endpoint admin dilindungi backend, bukan hanya disembunyikan pada frontend.
+
+---
+
+# BAGIAN 9 — STAGE F: INTEGRATION TEST DAN SECURITY TEST
+
+Lakukan pengujian lengkap menggunakan backend dan frontend yang benar-benar terhubung.
+
+## F.1 Authentication E2E
+
+Skenario:
+
+1. Pengguna membuka landing page.
+2. Membuka halaman registrasi.
+3. Mendaftarkan akun.
+4. Backend membuat akun STUDENT.
+5. Password tersimpan dalam bentuk hash.
+6. Email verifikasi dikirim.
+7. Email benar-benar diterima inbox.
+8. Pengguna membuka tautan.
+9. Token diverifikasi.
+10. emailVerified menjadi true.
+11. Pengguna login.
+12. Dashboard terbuka.
+13. Refresh halaman mempertahankan session.
+14. Logout.
+15. Akses dashboard kembali ditolak.
+
+## F.2 Resend Verification
+
+Uji:
+- Pengguna belum login.
+- Pengguna meminta resend.
+- Cooldown.
+- Rate limit per IP.
+- Rate limit per email.
+- Token lama dibatalkan.
+- Token baru berfungsi.
+- Anti-enumeration.
+- SMTP failure.
+
+## F.3 Forgot Password
+
+Uji:
+- Email terdaftar.
+- Email tidak terdaftar.
+- Email reset diterima.
+- Token valid.
+- Token expired.
+- Token reused.
+- Password berubah.
+- Password lama ditolak.
+- Password baru diterima.
+- Session lama dicabut.
+
+## F.4 Authorization
+
+Uji:
+- STUDENT tidak dapat mengakses admin.
+- Role tidak dapat dinaikkan melalui request.
+- Super Admin terlindungi.
+- Session dicabut setelah perubahan role.
+- User tidak dapat mengakses data pengguna lain.
+
+## F.5 Security
+
+Uji:
+- CSRF.
+- XSS.
+- SQL injection.
+- Input validation.
+- Payload size.
+- Rate limiting.
+- Brute force.
+- Token replay.
+- Session fixation.
+- Privilege escalation.
+- Path traversal.
+- Prototype pollution.
+- Playground escape.
+- Sensitive information leakage.
+
+Jangan menonaktifkan proteksi demi membuat test lulus.
+
+## F.6 Regression
+
+Pastikan fitur lama tetap bekerja:
+- Learning paths.
+- Module content.
+- Progress.
+- Playground.
+- Challenge reward.
+- Coin system.
+- Rara profile.
+- Shop.
+- Inventory.
+- Admin CMS.
+
+---
+
+# BAGIAN 10 — STAGE G: PRODUCTION READINESS
+
+Audit kesiapan deployment.
+
+Jangan langsung melakukan deployment.
+
+Periksa:
+
+## G.1 Runtime
+
+- NODE_ENV=production.
+- CODEPATH_DB_DRIVER=postgres.
+- CODEPATH_FREEZE_SOURCE=true sesuai kebijakan produksi.
+- PUBLIC_APP_URL HTTPS.
+- APP_URL sesuai origin.
+- CSRF_ALLOWED_ORIGINS valid.
+- DATABASE_URL pooled.
+- DATABASE_URL_DIRECT direct.
+- PG_POOL_MAX sesuai kapasitas Neon.
+- AUTH_RATE_LIMIT_HMAC_SECRET valid.
+- SMTP Secrets tersedia.
+- Tidak ada fallback credentials.
+
+Jangan mengasumsikan semua variabel sudah tersedia hanya karena terdapat dalam `.env.example`.
+
+## G.2 Cloud Run
+
+Periksa:
+- Runtime environment.
+- Secrets injection.
+- Service account permissions.
+- Maximum instances.
+- Concurrency.
+- Connection pool capacity.
+- Graceful shutdown.
+- Health check.
+- Readiness check.
+- Startup behavior.
+- Logging.
+- Monitoring.
+- Error reporting.
+
+Pastikan Cloud Run scaling tidak menyebabkan Neon connection pool exhaustion.
+
+## G.3 Database reliability
+
+Periksa:
+- Backup PostgreSQL.
+- Neon PITR.
+- Retention.
+- Recovery process.
+- RPO.
+- RTO.
+- Migration history.
+- Data integrity.
+- Pool saturation.
+- Cleanup scheduler.
+
+Jangan mengklaim backup production tersedia jika belum diverifikasi.
+
+## G.4 Observability
+
+Pastikan:
+- /healthz.
+- /readyz.
+- Structured logs.
+- Zero-PII logging.
+- Error classification.
+- Rate limit logs.
+- CSRF rejection logs.
+- Database pool telemetry.
+- Shutdown logs.
+
+Jangan membuat diagnostic endpoint yang membocorkan secrets atau data internal.
+
+## G.5 Deployment
+
+Sebelum deployment:
+- Pastikan migration yang dibutuhkan sudah berhasil.
+- Pastikan SMTP terverifikasi.
+- Pastikan backend test lulus.
+- Pastikan frontend build berhasil.
+- Pastikan E2E lulus.
+- Pastikan backup tersedia.
+- Pastikan rollback plan tersedia.
+- Pastikan target service benar.
+
+Deployment membutuhkan persetujuan eksplisit terpisah.
+
+Jangan mengalihkan traffic production tanpa persetujuan.
+
+Jangan rollback dari PostgreSQL ke JSON jika sudah ada penulisan data baru di PostgreSQL tanpa rekonsiliasi delta yang benar.
+
+---
+
+# BAGIAN 11 — STANDAR PENGUJIAN DAN KUALITAS
+
+Setiap tahap harus menjalankan pengujian yang relevan.
+
+Minimal:
+- npm test.
+- TypeScript check.
+- Production build.
+- Drizzle schema validation.
+- Security audit.
+- Auth E2E.
+- Frontend integration test.
+- Browser test.
+- Responsive test.
+- PostgreSQL integration test.
+- SMTP test jika kredensial tersedia.
+
+Laporkan:
+- PASS.
+- FAIL.
+- SKIPPED.
+- NOT VERIFIED.
+- BLOCKED.
+
+Jangan menyamakan SKIPPED dengan PASS.
+
+Jangan menyamakan mock SMTP dengan real SMTP.
+
+Jangan menyamakan provider acceptance dengan inbox delivery confirmation.
+
+Jangan mengubah hasil test agar terlihat sukses.
+
+Jika ditemukan error:
+1. Cari akar masalah.
+2. Perbaiki dengan perubahan sekecil mungkin.
+3. Jalankan test terkait.
+4. Jalankan regression.
+5. Dokumentasikan perubahan.
+
+---
+
+# BAGIAN 12 — LAPORAN AKHIR DAN CHECKPOINT
+
+Buat laporan terpisah:
+
+1. `STAGE_A_POSTGRESQL_MIGRATION_REPORT.md`
+2. `STAGE_B_REAL_SMTP_VERIFICATION_REPORT.md`
+3. `STAGE_C_BACKEND_FINAL_READINESS_REPORT.md`
+4. `STAGE_D_AUTH_FRONTEND_INTEGRATION_REPORT.md`
+5. `STAGE_E_CODEPATH_FRONTEND_REPORT.md`
+6. `STAGE_F_E2E_SECURITY_REPORT.md`
+7. `STAGE_G_PRODUCTION_READINESS_REPORT.md`
+8. `CODEPATH_MASTER_COMPLETION_REPORT.md`
+
+Master report harus berisi:
+
+- Executive Summary.
+- Status setiap stage.
+- Daftar file yang diubah.
+- Arsitektur final.
+- Database status.
+- Migration status.
+- SMTP status.
+- Email inbox delivery status.
+- Authentication status.
+- Frontend integration status.
+- Feature status.
+- Security status.
+- E2E results.
+- Production readiness.
+- Outstanding blockers.
+- Risks.
+- Recommended next action.
+
+Buat tabel ringkas:
+
+| Dimensi | Status |
+|---|---|
+| PostgreSQL | PASS / CONDITIONAL / NOT VERIFIED |
+| Migration 0003 | APPLIED / PENDING / BLOCKED |
+| SMTP | SIMULATED / CONFIGURED / VERIFIED |
+| Inbox delivery | CONFIRMED / NOT VERIFIED |
+| Registration | PASS / FAIL |
+| Login | PASS / FAIL |
+| Email verification | PASS / FAIL |
+| Resend verification | PASS / FAIL |
+| Forgot password | PASS / FAIL |
+| Reset password | PASS / FAIL |
+| Frontend integration | PASS / FAIL |
+| Learning paths | PASS / FAIL |
+| Playground | PASS / FAIL |
+| Gamification | PASS / FAIL |
+| Admin CMS | PASS / FAIL |
+| Security | PASS / FAIL |
+| E2E | PASS / FAIL |
+| Production deployment readiness | READY / CONDITIONAL / NOT READY |
+
+---
+
+# BAGIAN 13 — URUTAN EKSEKUSI DAN STOP CONDITION
+
+Urutan pengerjaan wajib:
+
+1. Audit repository dan kondisi runtime.
+2. Stage A — PostgreSQL migration preparation and controlled execution.
+3. Stage B — SMTP configuration and real inbox verification.
+4. Stage C — Backend final authentication audit.
+5. Stage D — Frontend authentication integration.
+6. Stage E — Main CodePath frontend integration and improvement.
+7. Stage F — End-to-end and security testing.
+8. Stage G — Production readiness.
+9. Master completion report.
+
+Jangan melompati ketergantungan.
+
+Jika Migration 0003 belum diterapkan, jangan jalankan kode yang membutuhkannya pada PostgreSQL.
+
+Jika SMTP belum tersedia, lanjutkan implementasi lokal yang aman, tetapi status real email harus tetap NOT VERIFIED.
+
+Jika email belum terbukti masuk inbox, jangan menandai email verification sebagai production-ready.
+
+Jika database tidak tersedia, jangan menggantinya diam-diam dengan JSON.
+
+Jika Secrets tidak tersedia, jangan membuat kredensial palsu.
+
+Jika ada blocker yang memerlukan persetujuan, berhenti pada checkpoint tersebut dan tetap lanjutkan pekerjaan lain yang aman serta independen.
+
+Jangan melakukan deployment production tanpa persetujuan eksplisit.
+
+Jangan melakukan Git commit atau push tanpa persetujuan eksplisit.
+
+Jangan menghapus atau menimpa baseline data.
+
+Jangan mengklaim seluruh proyek selesai jika masih ada tahapan yang BLOCKED atau NOT VERIFIED.
+
+## TUJUAN AKHIR
+
+Hasil akhir yang diharapkan adalah CodePath yang:
+- Memiliki backend PostgreSQL yang benar-benar berfungsi.
+- Memungkinkan pengguna mendaftar.
+- Mengirim email verifikasi sungguhan.
+- Memungkinkan pengguna memverifikasi email melalui inbox.
+- Hanya mengizinkan akun terverifikasi untuk login.
+- Memiliki session management yang aman.
+- Memiliki resend verification.
+- Memiliki forgot password dan reset password.
+- Memiliki frontend yang terintegrasi penuh dengan API.
+- Memiliki learning path, playground, gamification, Rara, dan admin CMS yang berfungsi.
+- Lulus pengujian regresi dan keamanan.
+- Memiliki dokumentasi kesiapan production yang jujur.
+
+Mulai dengan audit repository dan runtime saat ini. Kerjakan seluruh tahap yang aman dan diizinkan secara berurutan. Jangan berhenti hanya karena satu tahap membutuhkan persetujuan jika masih ada pekerjaan independen yang aman untuk dilanjutkan.
+
+Namun, jangan pernah melewati checkpoint persetujuan untuk migration, Secrets, perubahan data, konfigurasi production, deployment, traffic, commit, atau push.
+
+Utamakan integritas data, keamanan pengguna, dan fungsionalitas nyata di atas kecepatan pengerjaan.

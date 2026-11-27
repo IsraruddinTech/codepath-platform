@@ -1,0 +1,19 @@
+# Local database and sensitive application data
+/data/
+*.sqlite
+*.sqlite3
+*.db
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Build and dependencies
+node_modules/
+build/
+dist/
+dist-server/
+coverage/
+.DS_Store
+*.log

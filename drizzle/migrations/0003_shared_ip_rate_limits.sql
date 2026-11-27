@@ -1,0 +1,4 @@
+ALTER TABLE "auth_rate_limits" DROP CONSTRAINT IF EXISTS "chk_auth_rate_limits_scope";--> statement-breakpoint
+ALTER TABLE "auth_rate_limits" DROP CONSTRAINT IF EXISTS "chk_auth_rate_limits_rate_key_format";--> statement-breakpoint
+ALTER TABLE "auth_rate_limits" ADD CONSTRAINT "chk_auth_rate_limits_scope" CHECK ("auth_rate_limits"."scope" IN ('login', 'forgot_password', 'resend_verification', 'login_ip', 'register_ip', 'reset_password_ip', 'token_validate_ip', 'accept_invitation_ip'));--> statement-breakpoint
+ALTER TABLE "auth_rate_limits" ADD CONSTRAINT "chk_auth_rate_limits_rate_key_format" CHECK ("auth_rate_limits"."rate_key" ~ '^(login|forgot_password|resend_verification|login_ip|register_ip|reset_password_ip|token_validate_ip|accept_invitation_ip):[0-9a-f]{64}$');
