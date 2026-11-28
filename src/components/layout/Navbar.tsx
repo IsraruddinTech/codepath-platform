@@ -132,16 +132,16 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#D8B995]/30 dark:border-slate-800/80 bg-[#F7F1E5]/95 dark:bg-[#111827]/95 backdrop-blur-md transition-colors duration-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
         
         {/* ========================================================
             BAGIAN KIRI: Logo Capybara, Nama CodePath, Tagline
            ======================================================== */}
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center shrink-0 min-w-0">
           <button
             type="button"
             onClick={() => handleNavClick('landing')}
-            className="flex items-center gap-2.5 sm:gap-3 group text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] rounded-xl py-1 px-1.5 -ml-1.5 transition-colors"
+            className="flex items-center gap-2 sm:gap-3 group text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] rounded-xl py-1 px-1 sm:px-1.5 -ml-1 sm:-ml-1.5 transition-colors"
             title="CodePath - Beranda"
           >
             {/* Logo Container: Rounded Square, Cream / Ivory Background, Subtle Border & Soft Shadow */}
@@ -155,7 +155,7 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
             </div>
             {/* Brand Title & Tagline */}
             <div className="flex flex-col">
-              <span className="font-extrabold text-lg sm:text-xl tracking-tight text-[#263B35] dark:text-[#F5EBDD] leading-none flex items-center">
+              <span className="font-extrabold text-[17px] sm:text-xl tracking-tight text-[#263B35] dark:text-[#F5EBDD] leading-none flex items-center">
                 Code<span className="text-[#78977A] dark:text-[#20B8A6]">Path</span>
               </span>
               <span className="text-[10px] sm:text-[11px] text-[#8B654A] dark:text-slate-400 font-medium tracking-tight mt-0.5 leading-none hidden xs:block">
@@ -399,20 +399,34 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
         {/* ========================================================
             TRIGGER MOBILE: Hamburger & Coin/User Quick Indicator
            ======================================================== */}
-        <div className="flex lg:hidden items-center gap-2">
+        <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
           {user && (
-            <CoinBalanceWidget
-              balance={coinBalance}
-              size="sm"
-              onClick={() => handleNavClick('companion')}
-            />
+            <>
+              <CoinBalanceWidget
+                balance={coinBalance}
+                size="sm"
+                onClick={() => handleNavClick('companion')}
+                className="px-2 sm:px-2.5"
+              />
+              <button
+                type="button"
+                onClick={() => handleNavClick('profile')}
+                aria-label="Profil Siswa"
+                title={user.name}
+                className="w-9 h-9 rounded-xl bg-amber-100/70 dark:bg-emerald-950/50 border border-amber-300/40 dark:border-emerald-800/50 flex items-center justify-center overflow-hidden shrink-0 shadow-xs hover:border-[#78977A] transition-colors"
+              >
+                <div className="w-8 h-8 flex items-center justify-center -mb-0.5">
+                  <CapybaraMascot size="xs" animation="none" interactive={false} />
+                </div>
+              </button>
+            </>
           )}
 
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
-            className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#263B35] dark:text-slate-200 hover:bg-[#D8B995]/20 dark:hover:bg-slate-800 transition-colors"
+            className="p-2 min-h-[42px] min-w-[42px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl text-[#263B35] dark:text-slate-200 hover:bg-[#D8B995]/20 dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>

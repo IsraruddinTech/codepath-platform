@@ -174,10 +174,10 @@ export function ExplorersCollection({
           className="h-2.5 w-full bg-gradient-to-r from-[#8B654A] via-[#A47958] to-[#8B654A] dark:from-slate-800 dark:via-slate-700 dark:to-slate-800"
         />
 
-        <div className="px-5 py-5 sm:px-8 sm:py-6 space-y-5">
+        <div className="px-4 py-4 sm:px-8 sm:py-6 space-y-5">
           {/* Trophy Room Header */}
           <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 border-b border-[#C9AD84]/55 dark:border-slate-800 pb-3.5">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-2.5 gap-y-1">
               <Award className={`w-4 h-4 shrink-0 ${region.accentTextClass}`} aria-hidden="true" />
               <h2 className="text-base sm:text-lg font-extrabold text-[#263B35] dark:text-[#F7F0E4] tracking-tight">
                 The Royal Trophy Room

@@ -105,29 +105,29 @@ export function RarasAdventureJournal({
           </div>
 
           {/* LEFT SKETCHBOOK PAGE (5 cols): Hand-Sketched Field Illustration + Rara */}
-          <div className="md:col-span-5 relative px-6 py-6 sm:px-7 sm:py-7 bg-gradient-to-br from-[#F7EEDB] via-[#FAF2E1] to-[#F3E7CE] dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border-b md:border-b-0 md:border-r border-[#C9AD84]/50 dark:border-slate-800 flex flex-col items-center justify-between gap-3">
+          <div className="md:col-span-5 relative px-4 py-5 sm:px-7 sm:py-7 bg-gradient-to-br from-[#F7EEDB] via-[#FAF2E1] to-[#F3E7CE] dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border-b md:border-b-0 md:border-r border-[#C9AD84]/50 dark:border-slate-800 flex flex-col items-center justify-between gap-3">
             {/* Subtle Botanical Sketch Margin Header */}
-            <div className="w-full flex items-center justify-between text-[11px] font-semibold text-[#8B654A] dark:text-[#E9B98F]">
+            <div className="w-full flex items-center justify-between gap-2 text-[11px] font-semibold text-[#8B654A] dark:text-[#E9B98F]">
               <span className="inline-flex items-center gap-1.5">
                 <Compass className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Sketsa Lapangan</span>
               </span>
-              <span className="font-mono tabular-nums text-[10px] opacity-80">
+              <span className="font-mono tabular-nums text-[10px] opacity-80 text-right">
                 {region.regionName}
               </span>
             </div>
 
             {/* Speech Bubble Anchored Above Rara */}
-            <div className="min-h-[38px] flex items-center justify-center">
+            <div className="min-h-[38px] max-w-full flex items-center justify-center">
               <motion.div
                 key={`${raraState.reactionMood}-${activeEvent}-${raraState.bubbleText}`}
                 initial={prefersReducedMotion ? false : { opacity: 0.72, y: 3 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.16 }}
                 data-testid="adventure-journal-bubble"
-                className="relative rounded-2xl bg-[#FFFDF9] dark:bg-slate-800 border border-[#D8B995]/80 dark:border-slate-700 px-3.5 py-1.5 shadow-xs"
+                className="relative max-w-full rounded-2xl bg-[#FFFDF9] dark:bg-slate-800 border border-[#D8B995]/80 dark:border-slate-700 px-3.5 py-1.5 shadow-xs"
               >
-                <p className="text-xs font-semibold text-[#263B35] dark:text-[#F5EBDD] whitespace-nowrap">
+                <p className="text-xs font-semibold text-[#263B35] dark:text-[#F5EBDD] whitespace-normal text-center sm:whitespace-nowrap">
                   &ldquo;{raraState.bubbleText}&rdquo;
                 </p>
                 <span
@@ -229,7 +229,7 @@ export function RarasAdventureJournal({
 
           {/* RIGHT PARCHMENT PAGE (7 cols): Aged Ruled Field Notes */}
           <div
-            className="md:col-span-7 relative px-6 py-6 sm:px-9 sm:py-7 bg-[#FCF6E8] dark:bg-slate-900/95 flex flex-col justify-between gap-5"
+            className="md:col-span-7 relative px-4 py-5 sm:px-9 sm:py-7 bg-[#FCF6E8] dark:bg-slate-900/95 flex flex-col justify-between gap-4 sm:gap-5"
             style={{
               backgroundImage:
                 'repeating-linear-gradient(to bottom, transparent 0px, transparent 31px, rgba(186, 152, 110, 0.14) 31px, rgba(186, 152, 110, 0.14) 32px)',
@@ -244,7 +244,7 @@ export function RarasAdventureJournal({
             {/* Woven Ribbon Bookmark */}
             <div
               aria-hidden="true"
-              className={`absolute top-0 right-7 w-5 h-11 rounded-b-sm opacity-90 transition-colors duration-300 ${
+              className={`absolute top-0 right-4 sm:right-7 w-5 h-11 rounded-b-sm opacity-90 transition-colors duration-300 ${
                 prefersReducedMotion ? '' : 'animate-chronicle-bookmark'
               }`}
               style={{ backgroundColor: region.accentHex }}
@@ -317,7 +317,7 @@ export function RarasAdventureJournal({
 
             <nav
               aria-label="Interaksi dengan Rara di Explorer's Field Notes"
-              className="relative sm:pl-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-[13px] pt-2 border-t border-[#D8B995]/45 dark:border-slate-800"
+              className="relative sm:pl-6 flex flex-wrap items-center gap-x-4 gap-y-1 sm:gap-x-5 sm:gap-y-2 text-xs sm:text-[13px] pt-2 border-t border-[#D8B995]/45 dark:border-slate-800"
             >
               {FIELD_NOTE_ACTIONS.map((item) => {
                 const isSelected = activeEvent === item.id;

@@ -355,7 +355,7 @@ export function LearningPathsView({
   const { path } = pathData;
 
   return (
-    <div data-testid="knowledge-kingdom-view" className="relative">
+    <div data-testid="knowledge-kingdom-view" className="relative overflow-x-clip">
       {/* Multi-Layer Scroll Parallax Horizon */}
       <KingdomScrollBackdrop region={region} />
 
@@ -381,7 +381,7 @@ export function LearningPathsView({
       />
 
       {/* STORYBOOK CONTENT COLUMN (Each Section Has One Distinct Purpose) */}
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16 space-y-12">
+      <div className="relative z-10 max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-12 sm:pb-16 space-y-8 sm:space-y-12">
         {/* 3. EXPLORER'S FIELD NOTES (Contextual Companion) */}
         <RarasAdventureJournal
           region={region}

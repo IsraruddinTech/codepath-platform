@@ -1712,4 +1712,11 @@
   animation: chill-progress-glide 1.55s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
-
+/* Mobile horizontal scroll strip helper (keeps touch scroll clean without altering desktop) */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

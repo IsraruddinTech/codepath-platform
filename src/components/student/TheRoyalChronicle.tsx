@@ -81,7 +81,7 @@ export function TheRoyalChronicle({
       className="scroll-mt-24"
     >
       {/* BOUND ROYAL BOOK FOLIO WITH LEATHER LEFT SPINE & BRASS CLASPS */}
-      <div className="relative rounded-[28px] bg-[#FAF3E3] dark:bg-slate-900 border border-[#C9AD84]/80 dark:border-slate-800 shadow-[0_18px_46px_-26px_rgba(78,56,34,0.3)] dark:shadow-none pl-5 pr-5 py-7 sm:pl-12 sm:pr-9 sm:py-9 lg:pl-14 lg:pr-12 lg:py-10 overflow-hidden">
+      <div className="relative rounded-[24px] sm:rounded-[28px] bg-[#FAF3E3] dark:bg-slate-900 border border-[#C9AD84]/80 dark:border-slate-800 shadow-[0_18px_46px_-26px_rgba(78,56,34,0.3)] dark:shadow-none px-4 py-6 sm:pl-12 sm:pr-9 sm:py-9 lg:pl-14 lg:pr-12 lg:py-10 overflow-hidden">
         {/* Left Stitched Leather Book Spine */}
         <div
           aria-hidden="true"
@@ -114,8 +114,8 @@ export function TheRoyalChronicle({
         <div className="relative space-y-7">
           {/* CHRONICLE BOOK HEADER + SEARCH */}
           <header className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-6 border-b border-[#C9AD84]/60 dark:border-slate-800">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#8B654A] dark:text-[#E9B98F]">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold text-[#8B654A] dark:text-[#E9B98F]">
                 <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>The Book of Knowledge</span>
                 <span aria-hidden="true">·</span>
@@ -173,7 +173,7 @@ export function TheRoyalChronicle({
               role="group"
               aria-label="Filter status bab dan materi"
               data-testid="chronicle-status-filters"
-              className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EFE5CE]/80 dark:bg-slate-950 border border-[#C9AD84]/45 dark:border-slate-800"
+              className="inline-flex flex-nowrap sm:flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EFE5CE]/80 dark:bg-slate-950 border border-[#C9AD84]/45 dark:border-slate-800 max-w-full overflow-x-auto sm:overflow-visible no-scrollbar"
             >
               {STATUS_FILTER_OPTIONS.map((opt) => {
                 const active = statusFilter === opt.value;
@@ -265,18 +265,18 @@ export function TheRoyalChronicle({
                       }`}
                     >
                       {/* CHAPTER HEADING & MEDALLION ROW */}
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4">
                         <button
                           type="button"
                           data-testid={`chronicle-chapter-toggle-${mod.id}`}
                           aria-expanded={isOpen}
                           aria-controls={panelId}
                           onClick={() => onToggleModule(mod.id, mod.title)}
-                          className="flex-1 min-w-0 text-left flex items-start gap-4 cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] rounded-xl"
+                          className="flex-1 min-w-0 text-left flex items-start gap-3 sm:gap-4 cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] rounded-xl"
                         >
                           {/* Ornate Chapter Seal / Medallion + Swaying Ribbon Bookmark on In-Progress */}
                           <span
-                            className={`relative mt-0.5 w-11 h-11 rounded-full font-mono text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums transition-all ${
+                            className={`relative mt-0.5 w-9 h-9 sm:w-11 sm:h-11 rounded-full font-mono text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums transition-all ${
                               chapterState === 'completed'
                                 ? 'bg-[#78977A] text-[#FFFDF8] ring-4 ring-[#78977A]/20'
                                 : chapterState === 'in_progress'
@@ -338,7 +338,7 @@ export function TheRoyalChronicle({
                         </button>
 
                         {/* Compact Secondary Quiz Button + Explicit Expand/Collapse Chapter Cue */}
-                        <div className="flex items-center justify-end sm:justify-start gap-2 shrink-0 pl-15 sm:pl-0 pt-0.5">
+                        <div className="flex items-center justify-between sm:justify-start gap-2 shrink-0 pl-0 pt-1 sm:pt-0.5 w-full sm:w-auto">
                           {onOpenQuiz && (
                             <button
                               type="button"
@@ -360,9 +360,9 @@ export function TheRoyalChronicle({
                             aria-expanded={isOpen}
                             aria-controls={panelId}
                             onClick={() => onToggleModule(mod.id, mod.title)}
-                            className="whitespace-nowrap shrink-0 min-h-[36px] px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-semibold text-[#605043] dark:text-slate-300 hover:bg-[#EFE5CE] dark:hover:bg-slate-800 cursor-pointer transition"
+                            className="whitespace-nowrap shrink-0 min-h-[36px] px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-semibold text-[#605043] dark:text-slate-300 hover:bg-[#EFE5CE] dark:hover:bg-slate-800 cursor-pointer transition ml-auto sm:ml-0"
                           >
-                            <span className="hidden sm:inline">
+                            <span>
                               {isOpen ? 'Tutup Bab' : 'Buka Bab'}
                             </span>
                             <ChevronDown
@@ -382,7 +382,7 @@ export function TheRoyalChronicle({
                         aria-hidden={!isOpen}
                       >
                         <div className="hp-accordion-inner">
-                          <div className="mt-4 sm:ml-15 rounded-2xl bg-[#FFFDF8]/95 dark:bg-slate-950/65 border border-[#D8BE98]/65 dark:border-slate-800 px-5 py-3 sm:px-6 sm:py-4 divide-y divide-[#D8BE98]/45 dark:divide-slate-800/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-none">
+                          <div className="mt-3.5 sm:mt-4 sm:ml-15 rounded-2xl bg-[#FFFDF8]/95 dark:bg-slate-950/65 border border-[#D8BE98]/65 dark:border-slate-800 px-3.5 py-2.5 sm:px-6 sm:py-4 divide-y divide-[#D8BE98]/45 dark:divide-slate-800/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-none">
                             {lessons.length > 0 ? (
                               lessons.map((lesson, lessonIdx) => {
                                 const lessonStatus = progressMap[lesson.id] ?? 'NOT_STARTED';
@@ -396,11 +396,11 @@ export function TheRoyalChronicle({
                                     key={lesson.id}
                                     data-testid={`chronicle-lesson-${lesson.id}`}
                                     style={{ '--lesson-idx': lessonIdx } as React.CSSProperties}
-                                    className="studio-lesson-item py-3.5 first:pt-1.5 last:pb-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
+                                    className="studio-lesson-item py-3.5 first:pt-1.5 last:pb-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 group"
                                   >
-                                    <div className="flex items-start gap-3 min-w-0">
+                                    <div className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-3 min-w-0">
                                       <span
-                                        className={`mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] font-bold shrink-0 tabular-nums ${
+                                        className={`sm:mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] font-bold shrink-0 tabular-nums ${
                                           isCompleted
                                             ? 'text-[#436146] dark:text-emerald-300'
                                             : isInProgress
@@ -418,7 +418,7 @@ export function TheRoyalChronicle({
 
                                       <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                          <h4 className="text-sm font-bold text-[#263B35] dark:text-slate-100 group-hover:text-[#597C5C] dark:group-hover:text-[#20B8A6] transition-colors">
+                                          <h4 className="text-sm font-bold text-[#263B35] dark:text-slate-100 group-hover:text-[#597C5C] dark:group-hover:text-[#20B8A6] transition-colors leading-snug">
                                             {lesson.title}
                                           </h4>
                                           {isInProgress && (
@@ -432,13 +432,13 @@ export function TheRoyalChronicle({
                                             </span>
                                           )}
                                         </div>
-                                        <p className="text-xs text-[#605043] dark:text-slate-400 line-clamp-1 mt-0.5">
+                                        <p className="text-xs text-[#605043] dark:text-slate-400 line-clamp-2 sm:line-clamp-1 mt-0.5">
                                           {lesson.summary}
                                         </p>
                                       </div>
                                     </div>
 
-                                    <div className="flex items-center gap-3.5 self-end sm:self-center shrink-0">
+                                    <div className="flex items-center justify-between sm:justify-end gap-3.5 w-full sm:w-auto pt-1 sm:pt-0 shrink-0">
                                       <span className="text-[11px] font-mono tabular-nums text-[#8B654A] dark:text-slate-400 inline-flex items-center gap-1">
                                         <Clock className="w-3 h-3 shrink-0" />
                                         {lesson.estimatedMinutes}m
