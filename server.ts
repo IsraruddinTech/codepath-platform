@@ -7,6 +7,7 @@ import { PgPoolTelemetry } from './src/backend/infrastructure/pg-pool-telemetry'
 import {
   getActiveDriver,
   getRepositories,
+  resetRepositoriesCache,
   shouldRunInternalStartupDiagnostics,
   verifyRuntimeDatabaseStartup,
 } from './src/backend/infrastructure/repository-factory';
@@ -22,8 +23,33 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+async function initServerDatabase(): Promise<{ driver: 'json' | 'postgres' }> {
+  const isDevRuntime =
+    process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test';
+
+  try {
+    return await verifyRuntimeDatabaseStartup();
+  } catch (err) {
+    if (!isDevRuntime || getActiveDriver() !== 'postgres') {
+      throw err;
+    }
+
+    console.warn(
+      '[CodePath] PostgreSQL tidak dapat dijangkau saat mode development; beralih otomatis ke driver JSON lokal:',
+      sanitizePostgresErrorMessage(err)
+    );
+    await closeDatabasePool().catch(() => undefined);
+    process.env.CODEPATH_DB_DRIVER = 'json';
+    if (process.env.CODEPATH_FREEZE_SOURCE?.trim().toLowerCase() === 'true') {
+      delete process.env.CODEPATH_FREEZE_SOURCE;
+    }
+    resetRepositoriesCache();
+    return await verifyRuntimeDatabaseStartup();
+  }
+}
+
 async function startServer() {
-  const { driver } = await verifyRuntimeDatabaseStartup();
+  const { driver } = await initServerDatabase();
 
   const cleanupScheduler = createRateLimitCleanupScheduler({
     getDriver: () => getActiveDriver(),

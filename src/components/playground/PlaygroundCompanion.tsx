@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { CapybaraExpression, CapybaraMascot } from '../common/CapybaraMascot';
 import { Lightbulb, ChevronRight, X } from 'lucide-react';
 import { getRaraWorkshopMessage } from './workshop-state';
+import { playRaraVoice, stopRaraVoice } from '../../lib/rara-voice';
 
 export type CompanionStatus =
   | 'idle'
@@ -56,10 +57,25 @@ export function PlaygroundCompanion({
   } | null>(null);
   const [reactionPulseKey, setReactionPulseKey] = useState(0);
   const clickResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevStatusRef = useRef<CompanionStatus | null>(null);
+
+  useEffect(() => {
+    const prevStatus = prevStatusRef.current;
+    prevStatusRef.current = status;
+
+    if (prevStatus === null || prevStatus === status) return;
+
+    if (status === 'celebrating') {
+      playRaraVoice('celebrate');
+    } else if (status === 'encouraging') {
+      playRaraVoice('encourage');
+    }
+  }, [status]);
 
   useEffect(() => {
     return () => {
       if (clickResetTimerRef.current) clearTimeout(clickResetTimerRef.current);
+      stopRaraVoice();
     };
   }, []);
 
@@ -122,6 +138,7 @@ export function PlaygroundCompanion({
   };
 
   const handleRaraClick = () => {
+    playRaraVoice('greeting');
     const nextReaction =
       RARA_CLICK_REACTIONS[clickCount % RARA_CLICK_REACTIONS.length];
     setClickCount((c) => c + 1);

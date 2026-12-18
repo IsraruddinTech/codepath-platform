@@ -38,6 +38,7 @@ import { CoinBalanceWidget } from './CoinBalanceWidget';
 import { EditProfileModal } from './EditProfileModal';
 import { BuyAccessoryModal } from './BuyAccessoryModal';
 import { ProgressBar } from '../common/Badge';
+import { playRaraVoice } from '../../lib/rara-voice';
 
 interface CapybaraCompanionViewProps {
   onNavigate: (view: string, param?: string) => void;
@@ -396,6 +397,7 @@ export function CapybaraCompanionView({
                 speechBubble={COMPANION_SPEECHES[speechIndex]}
                 bubblePosition="top"
                 interactive={true}
+                onClick={() => playRaraVoice('greeting')}
               />
               <p className="text-[11px] text-[#605043] dark:text-slate-400 mt-4 italic">
                 Klik Rara buat dengerin celotehan santai dan semangat belajarnya!

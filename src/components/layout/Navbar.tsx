@@ -12,12 +12,15 @@ import {
   ChevronDown,
   Menu,
   X,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { CoinBalanceWidget } from '../companion/CoinBalanceWidget';
 import { CapybaraMascot } from '../common/CapybaraMascot';
 import { api } from '../../lib/api-client';
 import { getRoleDisplayLabel, isProtectedView } from '../../lib/auth-ui-utils';
+import { stopRaraVoice, useRaraVoice } from '../../lib/rara-voice';
 
 interface NavbarProps {
   currentView: string;
@@ -27,11 +30,23 @@ interface NavbarProps {
 
 export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
   const { user, logout } = useAuth();
+  const {
+    enabled: isRaraVoiceEnabled,
+    isPlaying: isRaraVoicePlaying,
+    toggle: toggleRaraVoice,
+  } = useRaraVoice();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [coinBalance, setCoinBalance] = useState<number>(50);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const handleToggleRaraVoice = () => {
+    const nextEnabled = toggleRaraVoice();
+    if (!nextEnabled) {
+      stopRaraVoice();
+    }
+  };
 
   // Fetch and sync coin balance
   useEffect(() => {
@@ -206,9 +221,32 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
         </nav>
 
         {/* ========================================================
-            BAGIAN KANAN: Saldo Coin, Avatar Pengguna, Menu Akun
+            BAGIAN KANAN: Suara Rara, Saldo Coin, Avatar Pengguna, Menu Akun
            ======================================================== */}
         <div className="hidden lg:flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleRaraVoice}
+            aria-label={isRaraVoiceEnabled ? 'Matikan suara Rara' : 'Aktifkan suara Rara'}
+            aria-pressed={isRaraVoiceEnabled}
+            title={isRaraVoiceEnabled ? 'Matikan suara Rara' : 'Aktifkan suara Rara'}
+            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] ${
+              isRaraVoiceEnabled
+                ? 'bg-white/75 dark:bg-slate-900/75 border-[#78977A]/50 dark:border-[#78977A]/45 text-[#263B35] dark:text-[#F5EBDD] hover:border-[#78977A] hover:bg-white dark:hover:bg-slate-800'
+                : 'bg-white/50 dark:bg-slate-900/50 border-[#D8B995]/40 dark:border-slate-700/80 text-[#8B654A] dark:text-slate-400 hover:border-[#78977A]/60 hover:text-[#263B35] dark:hover:text-[#F5EBDD]'
+            }`}
+          >
+            {isRaraVoiceEnabled ? (
+              <Volume2
+                className={`w-4 h-4 text-[#78977A] dark:text-[#78977A] ${
+                  isRaraVoicePlaying ? 'animate-pulse' : ''
+                }`}
+              />
+            ) : (
+              <VolumeX className="w-4 h-4" />
+            )}
+          </button>
+
           {user ? (
             <div className="flex items-center gap-2.5">
               {/* Compact Coin Balance Badge */}
@@ -400,6 +438,29 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
             TRIGGER MOBILE: Hamburger & Coin/User Quick Indicator
            ======================================================== */}
         <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleRaraVoice}
+            aria-label={isRaraVoiceEnabled ? 'Matikan suara Rara' : 'Aktifkan suara Rara'}
+            aria-pressed={isRaraVoiceEnabled}
+            title={isRaraVoiceEnabled ? 'Matikan suara Rara' : 'Aktifkan suara Rara'}
+            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] ${
+              isRaraVoiceEnabled
+                ? 'bg-white/75 dark:bg-slate-900/75 border-[#78977A]/50 dark:border-[#78977A]/45 text-[#263B35] dark:text-[#F5EBDD] hover:border-[#78977A]'
+                : 'bg-white/50 dark:bg-slate-900/50 border-[#D8B995]/40 dark:border-slate-700/80 text-[#8B654A] dark:text-slate-400 hover:border-[#78977A]/60'
+            }`}
+          >
+            {isRaraVoiceEnabled ? (
+              <Volume2
+                className={`w-4 h-4 text-[#78977A] ${
+                  isRaraVoicePlaying ? 'animate-pulse' : ''
+                }`}
+              />
+            ) : (
+              <VolumeX className="w-4 h-4" />
+            )}
+          </button>
+
           {user && (
             <>
               <CoinBalanceWidget

@@ -150,8 +150,17 @@ export function createPoolConfig(
 }
 
 export function sanitizePostgresErrorMessage(err: unknown): string {
+  const redact = (value: string) =>
+    value.replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, 'postgresql://[REDACTED]');
   const raw = err instanceof Error ? err.message : String(err ?? 'Unknown database error');
-  return raw.replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, 'postgresql://[REDACTED]');
+  const cause = err instanceof Error ? (err as { cause?: unknown }).cause : undefined;
+  if (cause) {
+    const causeMsg = cause instanceof Error ? cause.message : String(cause);
+    if (causeMsg && !raw.includes(causeMsg)) {
+      return redact(`${raw} (${causeMsg})`);
+    }
+  }
+  return redact(raw);
 }
 
 export function getActiveDatabasePool(): pg.Pool | null {

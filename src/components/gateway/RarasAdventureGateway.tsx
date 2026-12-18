@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Volume2 } from 'lucide-react';
 import { CapybaraMascot } from '../common/CapybaraMascot';
+import { playRaraVoice, useRaraVoice } from '../../lib/rara-voice';
 import { KingdomBackdropScene } from './KingdomBackdropScene';
 import { GrandGateStage } from './GrandGateStage';
 import {
@@ -63,6 +64,7 @@ export function RarasAdventureGateway({
   );
   const [isEnteringHomepage, setIsEnteringHomepage] = useState(false);
   const [playNonce, setPlayNonce] = useState(0);
+  const { isPlaying: isVoicePlaying, activeKey: activeVoiceKey } = useRaraVoice();
 
   // Refs for GSAP cinematic camera, 3D gate doors, lighting, and exit fly-through
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -111,6 +113,7 @@ export function RarasAdventureGateway({
 
   const handleEnterCodePath = useCallback(() => {
     if (isEnteringHomepage) return;
+    playRaraVoice('welcome');
     setIsEnteringHomepage(true);
     persistSeen();
 
@@ -452,11 +455,30 @@ export function RarasAdventureGateway({
                         ease: [0.16, 1, 0.3, 1],
                       }}
                       data-testid="gateway-speech-bubble"
-                      className="relative max-w-[244px] sm:max-w-[350px] rounded-2xl bg-[#FFFDF9] border border-[#D8B995] px-3.5 py-2 sm:px-5 sm:py-3 text-center shadow-[0_10px_28px_rgba(38,59,53,0.18)]"
+                      className="relative max-w-[268px] sm:max-w-[374px] rounded-2xl bg-[#FFFDF9] border border-[#D8B995] px-3.5 py-2 sm:px-5 sm:py-3 text-center shadow-[0_10px_28px_rgba(38,59,53,0.18)]"
                     >
-                      <p className="text-balance text-xs sm:text-sm font-bold text-[#263B35] leading-snug">
-                        &ldquo;Hai! Akhirnya kamu datang. Yuk, masuk!&rdquo;
-                      </p>
+                      <div className="flex items-center justify-center gap-2">
+                        <p className="text-balance text-xs sm:text-sm font-bold text-[#263B35] leading-snug">
+                          &ldquo;Hai! Akhirnya kamu datang. Yuk, masuk!&rdquo;
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => playRaraVoice('welcome')}
+                          aria-label="Putar suara sambutan Rara"
+                          title="Dengarkan sapaan Rara"
+                          className={`shrink-0 w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] ${
+                            isVoicePlaying && activeVoiceKey === 'welcome'
+                              ? 'bg-[#78977A]/15 border-[#78977A] text-[#263B35]'
+                              : 'bg-[#F7F0E4]/80 border-[#D8B995]/70 text-[#5D7A5F] hover:bg-[#78977A]/15 hover:border-[#78977A] hover:text-[#263B35]'
+                          }`}
+                        >
+                          <Volume2
+                            className={`w-3.5 h-3.5 ${
+                              isVoicePlaying && activeVoiceKey === 'welcome' ? 'animate-pulse' : ''
+                            }`}
+                          />
+                        </button>
+                      </div>
                       <div
                         aria-hidden="true"
                         className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3.5 h-3.5 bg-[#FFFDF9] border-b border-r border-[#D8B995] rotate-45"
