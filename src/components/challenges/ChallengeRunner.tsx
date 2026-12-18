@@ -14,6 +14,7 @@ import { CodeBlock } from '../common/CodeBlock';
 import { Badge } from '../common/Badge';
 import { CapybaraMascot } from '../common/CapybaraMascot';
 import { CoinRewardToast } from '../common/CoinRewardToast';
+import { playRaraVoice } from '../../lib/rara-voice';
 
 interface ChallengeRunnerProps {
   challenge: Challenge;
@@ -61,6 +62,7 @@ export function ChallengeRunner({ challenge, onCompleted }: ChallengeRunnerProps
       }
 
       if (response.evaluation.status === 'ACCEPTED') {
+        playRaraVoice('celebrate');
         confetti({
           particleCount: 80,
           spread: 60,
@@ -71,6 +73,8 @@ export function ChallengeRunner({ challenge, onCompleted }: ChallengeRunnerProps
             onCompleted();
           }, 1800);
         }
+      } else if (response.evaluation.status === 'INCORRECT') {
+        playRaraVoice('encourage');
       }
     } catch (err: any) {
       setResult({

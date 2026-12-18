@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { X, ShoppingBag, Coins, AlertCircle, Check } from 'lucide-react';
 import { AccessoryItem } from '../../types';
 import { CapybaraMascot } from '../common/CapybaraMascot';
+import { playRaraVoice } from '../../lib/rara-voice';
 
 interface BuyAccessoryModalProps {
   isOpen: boolean;
   onClose: () => void;
   accessory: AccessoryItem | null;
   currentBalance: number;
-  onConfirmBuy: (accessoryId: string) => Promise<void>;
+  onConfirmBuy: (accessoryId: string) => Promise<boolean | void>;
   onNavigateToEarn?: () => void;
 }
 
@@ -37,7 +38,10 @@ export function BuyAccessoryModal({
     setBuying(true);
     setErrorMsg(null);
     try {
-      await onConfirmBuy(accessory.id);
+      const outcome = await onConfirmBuy(accessory.id);
+      if (outcome !== false) {
+        playRaraVoice('celebrate');
+      }
       onClose();
     } catch (err: any) {
       setErrorMsg(err.message || 'Pembelian belum berhasil, yuk coba lagi.');

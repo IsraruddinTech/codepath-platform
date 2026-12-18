@@ -15,6 +15,7 @@ import {
   HERO_RARA_GREETINGS,
   getNextHeroGreetingIndex,
 } from './homepage-data';
+import { playRaraVoice } from '../../lib/rara-voice';
 
 interface HeroSectionProps {
   isAuthenticated: boolean;
@@ -91,6 +92,7 @@ export function HeroSection({
   const activeGreeting = HERO_RARA_GREETINGS[greetingIndex];
 
   const handleRaraTap = () => {
+    playRaraVoice('welcome');
     setGreetingIndex((prev) => getNextHeroGreetingIndex(prev));
     if (!prefersReducedMotion) {
       setIsHopping(true);
@@ -394,6 +396,7 @@ export function HeroSection({
                   animation={isHopping ? 'jump' : 'breathing'}
                   size="hero"
                   interactive={false}
+                  voiceKey="welcome"
                 />
               </button>
 

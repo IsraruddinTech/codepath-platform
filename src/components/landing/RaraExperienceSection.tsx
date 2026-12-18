@@ -7,6 +7,7 @@ import {
   useTransform,
 } from 'motion/react';
 import { CapybaraMascot } from '../common/CapybaraMascot';
+import { playRaraVoice } from '../../lib/rara-voice';
 import {
   CozyCornerActionId,
   RARA_COZY_ACTIONS,
@@ -600,7 +601,10 @@ export function RaraExperienceSection() {
               >
                 <button
                   type="button"
-                  onClick={handleTapRara}
+                  onClick={() => {
+                    playRaraVoice('greeting');
+                    handleTapRara();
+                  }}
                   data-testid="rara-companion-mascot"
                   aria-label="Berinteraksi dengan Rara yang sedang beristirahat di bangku kayu"
                   className="relative cursor-pointer rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"

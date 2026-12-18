@@ -38,7 +38,6 @@ import { CoinBalanceWidget } from './CoinBalanceWidget';
 import { EditProfileModal } from './EditProfileModal';
 import { BuyAccessoryModal } from './BuyAccessoryModal';
 import { ProgressBar } from '../common/Badge';
-import { playRaraVoice } from '../../lib/rara-voice';
 
 interface CapybaraCompanionViewProps {
   onNavigate: (view: string, param?: string) => void;
@@ -186,14 +185,16 @@ export function CapybaraCompanionView({
   };
 
   // Handle Accessory Buy
-  const handleConfirmBuy = async (accessoryId: string) => {
+  const handleConfirmBuy = async (accessoryId: string): Promise<boolean> => {
     const res = await companionCtx.buyAccessory(accessoryId);
-    if (res.success && res.item) {
+    const succeeded = Boolean(res.success && res.item);
+    if (succeeded && res.item) {
       showToast(`Wah, Rara punya penampilan baru! Berhasil beli "${res.item.name}"!`);
     } else {
       showToast(res.error || 'Gagal membeli aksesoris.', 'error');
     }
     await loadAllCompanionData();
+    return succeeded;
   };
 
   // Handle Equip / Unequip
@@ -397,7 +398,6 @@ export function CapybaraCompanionView({
                 speechBubble={COMPANION_SPEECHES[speechIndex]}
                 bubblePosition="top"
                 interactive={true}
-                onClick={() => playRaraVoice('greeting')}
               />
               <p className="text-[11px] text-[#605043] dark:text-slate-400 mt-4 italic">
                 Klik Rara buat dengerin celotehan santai dan semangat belajarnya!

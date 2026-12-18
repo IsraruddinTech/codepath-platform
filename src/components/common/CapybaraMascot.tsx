@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CapybaraProfile, EquippedAccessory } from '../../types';
 import { useOptionalCompanion } from '../../context/CompanionContext';
+import { playRaraVoice, type RaraVoiceKey } from '../../lib/rara-voice';
 import {
   getFurColors,
   BackAccessoryLayer,
@@ -73,6 +74,8 @@ export interface CapybaraMascotProps {
   activeSkin?: string;
   /** Optional accessory asset references override */
   overrideItemRefs?: string[];
+  /** Optional Rara voice key played on interactive click (pass null to silence) */
+  voiceKey?: RaraVoiceKey | null;
 }
 
 const CHEER_MESSAGES = [
@@ -102,6 +105,7 @@ export function CapybaraMascot({
   equippedAccessories,
   activeSkin,
   overrideItemRefs,
+  voiceKey = 'greeting',
 }: CapybaraMascotProps) {
   const companion = useOptionalCompanion();
   const [clicked, setClicked] = useState(false);
@@ -239,6 +243,10 @@ export function CapybaraMascot({
   const handleClick = (e: React.MouseEvent) => {
     if (onClick) onClick();
     if (!interactive) return;
+
+    if (voiceKey !== null) {
+      playRaraVoice(voiceKey);
+    }
 
     setClicked(true);
     const randomMsg =

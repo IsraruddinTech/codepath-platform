@@ -20,6 +20,7 @@ import { CodeBlock } from '../common/CodeBlock';
 import { Badge } from '../common/Badge';
 import { ChallengeRunner } from '../challenges/ChallengeRunner';
 import { CapybaraMascot } from '../common/CapybaraMascot';
+import { playRaraVoice } from '../../lib/rara-voice';
 
 interface LessonViewProps {
   lessonId: string;
@@ -75,6 +76,7 @@ export function LessonView({ lessonId, onNavigateLesson, onBackToCourse }: Lesso
           progress: res.progress,
         });
       }
+      playRaraVoice('celebrate');
       setActionFeedback({ type: 'success', message: 'Materi berhasil ditandai selesai!' });
       setTimeout(() => setActionFeedback(null), 3500);
     } catch (err: any) {

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Compass, Feather } from 'lucide-react';
 import { CapybaraMascot } from '../common/CapybaraMascot';
+import { playRaraVoice } from '../../lib/rara-voice';
 import type {
   KingdomRegionConfig,
   RaraKingdomEvent,
@@ -176,7 +177,10 @@ export function RarasAdventureJournal({
 
                 <motion.button
                   type="button"
-                  onClick={() => onSelectAction('greet')}
+                  onClick={() => {
+                    playRaraVoice('greeting');
+                    onSelectAction('greet');
+                  }}
                   aria-label="Sapa Rara di Explorer's Field Notes"
                   whileHover={prefersReducedMotion ? undefined : { y: -2 }}
                   whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}

@@ -114,7 +114,7 @@ test('RARA_VOICE_PATHS maps all 4 mascot audio files accurately', () => {
     encourage: '/assets/audio/rara/rara_encourage.mp3',
   });
   assert.equal(RARA_VOICE_STORAGE_KEY, 'codepath_rara_voice_enabled');
-  assert.equal(RARA_VOICE_DEFAULT_VOLUME, 0.45);
+  assert.equal(RARA_VOICE_DEFAULT_VOLUME, 0.9);
   assert.equal(RARA_VOICE_COOLDOWN_MS, 600);
 });
 
@@ -133,7 +133,7 @@ test('localStorage toggle defaults to enabled, persists changes, and stops playb
 
   assert.equal(controller.play('welcome'), true);
   assert.equal(fake.state.src, '/assets/audio/rara/rara_welcome.mp3');
-  assert.equal(fake.state.volume, 0.45);
+  assert.equal(fake.state.volume, 0.9);
   assert.equal(controller.getSnapshot().isPlaying, true);
   assert.equal(controller.getSnapshot().activeKey, 'welcome');
 

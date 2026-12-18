@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { LearningPath } from '../../types';
 import { CapybaraMascot } from '../common/CapybaraMascot';
+import { playRaraVoice } from '../../lib/rara-voice';
 import { LanguageIcon } from './LanguageIcon';
 import { KnowledgeKingdomArtwork } from './KnowledgeKingdomArtwork';
 import {
@@ -927,6 +928,7 @@ export function KnowledgeKingdomMap({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
+                    playRaraVoice('greeting');
                     onGreetRara();
                   }}
                   aria-label="Sapa Rara di Peta Kerajaan"

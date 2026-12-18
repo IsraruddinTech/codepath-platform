@@ -225,6 +225,7 @@ export function PlaygroundCompanion({
                 size="sm"
                 speechBubble=""
                 interactive={false}
+                voiceKey={null}
               />
             </motion.div>
           </button>

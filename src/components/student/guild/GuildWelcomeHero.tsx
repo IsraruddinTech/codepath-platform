@@ -9,6 +9,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { CapybaraMascot } from '../../common/CapybaraMascot';
+import { playRaraVoice } from '../../../lib/rara-voice';
 import type { CompanionFullData } from '../../../types';
 import type {
   GuildWelcomeQuestSummary,
@@ -272,7 +273,11 @@ export function GuildWelcomeHero({
                 <button
                   type="button"
                   data-testid="guild-rara-avatar"
-                  onClick={() => onSelectPose(raraState.poseId === 'greet' ? 'encourage' : 'greet')}
+                  onClick={() => {
+                    const nextPose = raraState.poseId === 'greet' ? 'encourage' : 'greet';
+                    playRaraVoice(nextPose === 'encourage' ? 'encourage' : 'greeting');
+                    onSelectPose(nextPose);
+                  }}
                   aria-label="Sapa Rara di Royal Guild Hall"
                   className="relative shrink-0 w-[132px] h-[132px] flex items-end justify-center rounded-2xl bg-[#F7EEDB]/80 dark:bg-slate-800/70 border border-[#D8B995]/55 dark:border-slate-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] group"
                 >

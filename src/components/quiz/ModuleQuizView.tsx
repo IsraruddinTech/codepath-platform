@@ -21,6 +21,7 @@ import { CodeBlock } from '../common/CodeBlock';
 import { Badge, ProgressBar } from '../common/Badge';
 import { CapybaraMascot } from '../common/CapybaraMascot';
 import { CoinRewardToast } from '../common/CoinRewardToast';
+import { playRaraVoice } from '../../lib/rara-voice';
 
 interface ModuleQuizViewProps {
   moduleId: string;
@@ -159,11 +160,14 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
       }
 
       if (res.passed) {
+        playRaraVoice('celebrate');
         confetti({
           particleCount: 100,
           spread: 70,
           origin: { y: 0.6 },
         });
+      } else {
+        playRaraVoice('encourage');
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {

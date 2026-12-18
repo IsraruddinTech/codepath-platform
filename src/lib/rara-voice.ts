@@ -10,7 +10,7 @@ export const RARA_VOICE_PATHS: Record<RaraVoiceKey, string> = {
 };
 
 export const RARA_VOICE_STORAGE_KEY = 'codepath_rara_voice_enabled';
-export const RARA_VOICE_DEFAULT_VOLUME = 0.45;
+export const RARA_VOICE_DEFAULT_VOLUME = 0.9;
 export const RARA_VOICE_COOLDOWN_MS = 600;
 
 export interface RaraVoiceSnapshot {
