@@ -15,16 +15,37 @@ import {
   computeEndpointFingerprint,
   computeFileSha256,
   verifySourceBackupIntegrity,
+  validateLoadTargetConnection,
+  validateCoinReconciliation,
+  assertCoinReconciliation,
   ETL_LOAD_PLAN,
+  EXPECTED_TEST_BRANCH_NAME,
   EXPECTED_TEST_ENDPOINT_FINGERPRINT,
+  EXPECTED_PRODUCTION_BRANCH_NAME,
+  EXPECTED_PRODUCTION_ENDPOINT_FINGERPRINT,
   EtlConflictDivergenceError,
   EtlSourceIntegrityError,
+  EtlCoinReconciliationError,
+  EtlTargetNotEmptyError,
   EtlDatabaseExecutor,
   EtlTableLoadSpec,
   EtlTransactionContext,
   BatchInsertOutcome,
   VerifySourceIntegrityOptions,
 } from '../../scripts/migrate-json-to-pg';
+import {
+  EXPECTED_STAGING_BRANCH,
+  EXPECTED_STAGING_FINGERPRINT,
+  EXPECTED_PRODUCTION_BRANCH,
+  EXPECTED_PRODUCTION_FINGERPRINT,
+  ORDERED_PG_TABLES,
+  resolveBackupTargetConfig,
+  validateBackupMigrationsAgainstJournal,
+  verifyPostgresSnapshotInIsolatedPglite,
+  type BundledDdlMigration,
+  type DrizzleMigrationRecord,
+  type PostgresSnapshotFile,
+} from '../../scripts/pg-backup';
 import {
   assertSyntheticDatasetOnly,
   createControlledSyntheticDataset,
@@ -1191,11 +1212,20 @@ describe('ETL Pipeline & Mapping Unit Tests', () => {
       const fp = computeEndpointFingerprint(connUrl);
       const adapter = new InMemoryTransactionalLoadAdapter();
 
-      // Tambahkan data sintetis coin_transactions dengan idempotencyKey pada mapped
+      // Tambahkan data sintetis coin_wallets + coin_transactions yang rekonsiliatif secara finansial
       const txTime = new Date();
       const mappedWithTx = {
         ...mapped,
+        coinWallets: [
+          ...mapped.coinWallets,
+          {
+            userId: mapped.users[0].id,
+            balance: 65,
+            updatedAt: txTime,
+          },
+        ],
         coinTransactions: [
+          ...mapped.coinTransactions,
           {
             id: 'ctx-synth-1',
             userId: mapped.users[0].id,
@@ -1275,7 +1305,7 @@ describe('ETL Pipeline & Mapping Unit Tests', () => {
         sourceIntegrity: fixture.sourceIntegrity,
       });
       assert.equal(cleanRes.status, 'COMMITTED');
-      assert.equal(adapter.store.get('coin_transactions')?.length, 3);
+      assert.equal(adapter.store.get('coin_transactions')?.length, mappedWithTx.coinTransactions.length);
     } finally {
       fixture.cleanup();
     }
@@ -1329,7 +1359,7 @@ describe('ETL Pipeline & Mapping Unit Tests', () => {
         sourceIntegrity: fixture.sourceIntegrity,
       });
       assert.equal(okRes.fkRelationsVerified, 30);
-      assert.equal(okRes.fkVerifiedCount, 1556);
+      assert.equal(okRes.fkVerifiedCount, 1563);
 
       // Broken non-null FK in Level 6 (user_badges.badgeCode -> achievement_badges.code) triggers rollback
       const orphanAdapter = new InMemoryTransactionalLoadAdapter();
@@ -2038,6 +2068,415 @@ describe('ETL Pipeline & Mapping Unit Tests', () => {
         (err: unknown) =>
           err instanceof EtlSourceIntegrityError && err.reason === 'REGISTRY_NOT_FOUND'
       );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('37. Validasi konstanta & guard fingerprint staging + production serta gatekeeper CLI tetap terkunci', async () => {
+    // Pertahankan seluruh konstanta staging lama
+    assert.equal(EXPECTED_TEST_BRANCH_NAME, 'codepath-etl-test');
+    assert.equal(EXPECTED_TEST_ENDPOINT_FINGERPRINT, '5f90029e6199');
+    assert.equal(EXPECTED_STAGING_BRANCH, 'codepath-etl-test');
+    assert.equal(EXPECTED_STAGING_FINGERPRINT, '5f90029e6199');
+
+    // Konstanta production baru untuk Neon codepath-production
+    assert.equal(EXPECTED_PRODUCTION_BRANCH_NAME, 'production');
+    assert.equal(EXPECTED_PRODUCTION_ENDPOINT_FINGERPRINT, '9527d982d8df');
+    assert.equal(EXPECTED_PRODUCTION_BRANCH, 'production');
+    assert.equal(EXPECTED_PRODUCTION_FINGERPRINT, '9527d982d8df');
+
+    // pg-backup resolveBackupTargetConfig mendukung staging & production secara eksplisit
+    const stagingCfg = resolveBackupTargetConfig('staging');
+    assert.equal(stagingCfg.branch, 'codepath-etl-test');
+    assert.equal(stagingCfg.fingerprint, '5f90029e6199');
+    assert.equal(stagingCfg.database, 'neondb');
+    assert.equal(stagingCfg.schema, 'public');
+
+    const prodCfg = resolveBackupTargetConfig('production');
+    assert.equal(prodCfg.branch, 'production');
+    assert.equal(prodCfg.fingerprint, '9527d982d8df');
+    assert.equal(prodCfg.database, 'neondb');
+    assert.equal(prodCfg.schema, 'public');
+
+    assert.throws(
+      () => resolveBackupTargetConfig('invalid-target' as unknown as 'staging'),
+      /Target backup tidak dikenal/
+    );
+
+    // Validasi ketat fingerprint target: URL tak cocok ditolak baik untuk staging maupun production
+    const syntheticUrl = createSyntheticDirectUrl('ep-other-random.ap-southeast-1.aws.neon.tech');
+    const syntheticFp = computeEndpointFingerprint(syntheticUrl);
+    assert.notEqual(syntheticFp, EXPECTED_TEST_ENDPOINT_FINGERPRINT);
+    assert.notEqual(syntheticFp, EXPECTED_PRODUCTION_ENDPOINT_FINGERPRINT);
+
+    assert.throws(
+      () => validateLoadTargetConnection(syntheticUrl, EXPECTED_TEST_ENDPOINT_FINGERPRINT),
+      /Endpoint fingerprint tidak cocok.*codepath-etl-test \(5f90029e6199\)/
+    );
+    assert.throws(
+      () => validateLoadTargetConnection(syntheticUrl, EXPECTED_PRODUCTION_ENDPOINT_FINGERPRINT),
+      /Endpoint fingerprint tidak cocok.*production \(9527d982d8df\)/
+    );
+
+    // URL yang cocok dengan target eksplisit lolos dengan TLS rejectUnauthorized: true
+    const okTarget = validateLoadTargetConnection(syntheticUrl, syntheticFp);
+    assert.equal(okTarget.endpointFingerprint, syntheticFp);
+    assert.equal(okTarget.sslRejectUnauthorized, true);
+
+    // Gatekeeper CLI --mode=load tetap terkunci ketat
+    const prevExitCode = process.exitCode;
+    try {
+      const cliResult = await runEtl(['--mode=load']);
+      assert.equal(cliResult.blocked, true);
+      assert.equal(cliResult.status, 'BLOCKED');
+      assert.equal(process.exitCode, 1);
+    } finally {
+      process.exitCode = prevExitCode;
+    }
+  });
+
+  test('38. Coin reconciliation guard lulus untuk data/database.json dan memblokir mismatch sebelum transaksi ETL', async () => {
+    const { mapped, report } = mapAndValidateJsonData(rawDb);
+
+    // Data nyata data/database.json harus lulus rekonsiliasi Coin (0 mismatch)
+    assert.equal(report.overallStatus, 'PASS');
+    assert.equal(report.summary.totalCoinMismatches, 0);
+    assert.equal(report.coinReconciliation.status, 'PASS');
+    assert.equal(report.coinReconciliation.mismatches.length, 0);
+    assert.doesNotThrow(() => assertCoinReconciliation(mapped));
+
+    // Skenario A: wallet.balance != SUM(coin_transactions.amount)
+    const txTime = new Date();
+    const mismatchedWalletMapped = {
+      ...mapped,
+      coinWallets: [
+        ...mapped.coinWallets,
+        { userId: 'usr-mismatch-test', balance: 100, updatedAt: txTime },
+      ],
+      coinTransactions: [
+        ...mapped.coinTransactions,
+        {
+          id: 'ctx-mismatch-1',
+          userId: 'usr-mismatch-test',
+          transactionType: 'WELCOME_BONUS' as const,
+          amount: 50,
+          balanceAfter: 50,
+          sourceType: 'welcome' as const,
+          sourceId: 'welcome',
+          description: 'Welcome bonus',
+          idempotencyKey: 'idem-mismatch-1',
+          createdAt: txTime,
+        },
+      ],
+    };
+    const reconA = validateCoinReconciliation(mismatchedWalletMapped);
+    assert.equal(reconA.status, 'FAIL');
+    assert.equal(reconA.mismatches.length, 1);
+    assert.equal(reconA.mismatches[0].userId, 'usr-mismatch-test');
+    assert.equal(reconA.mismatches[0].walletBalance, 100);
+    assert.equal(reconA.mismatches[0].transactionSum, 50);
+    assert.equal(reconA.mismatches[0].transactionCount, 1);
+
+    // loadToPostgres() menolak dengan EtlCoinReconciliationError SEBELUM menyentuh adapter DB
+    const fixture = createTempVerifiedSourceFixture(dbPath);
+    try {
+      const connUrl = createSyntheticDirectUrl();
+      const fp = computeEndpointFingerprint(connUrl);
+      const adapter = new InMemoryTransactionalLoadAdapter();
+      await assert.rejects(
+        () =>
+          loadToPostgres(mismatchedWalletMapped, report, {
+            connectionString: connUrl,
+            expectedEndpointFingerprint: fp,
+            batchSize: 150,
+            executor: adapter,
+            sourceIntegrity: fixture.sourceIntegrity,
+          }),
+        (err: unknown) =>
+          err instanceof EtlCoinReconciliationError && err.mismatches.length === 1
+      );
+      assert.equal(adapter.getTotalCommittedRows(), 0);
+      assert.equal(adapter.recordedBatches.length, 0);
+
+      // Skenario B: transaksi Coin ada namun wallet tidak ditemukan
+      const orphanTxMapped = {
+        ...mapped,
+        coinTransactions: [
+          ...mapped.coinTransactions,
+          {
+            id: 'ctx-orphan-wallet-1',
+            userId: 'usr-without-wallet',
+            transactionType: 'WELCOME_BONUS' as const,
+            amount: 50,
+            balanceAfter: 50,
+            sourceType: 'welcome' as const,
+            sourceId: 'welcome',
+            description: 'Orphan tx without wallet',
+            idempotencyKey: 'idem-orphan-wallet-1',
+            createdAt: txTime,
+          },
+        ],
+      };
+      const reconB = validateCoinReconciliation(orphanTxMapped);
+      assert.equal(reconB.status, 'FAIL');
+      assert.equal(reconB.mismatches.length, 1);
+      assert.equal(reconB.mismatches[0].walletBalance, null);
+      assert.equal(reconB.mismatches[0].transactionSum, 50);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('39. Empty target database guard menolak target non-kosong dan lulus pada target kosong', async () => {
+    const fixture = createTempVerifiedSourceFixture(dbPath);
+    try {
+      const { mapped, report } = mapAndValidateJsonData(rawDb);
+      const connUrl = createSyntheticDirectUrl();
+      const fp = computeEndpointFingerprint(connUrl);
+
+      // Target memiliki 1 baris lama pada tabel users -> wajib ditolak oleh requireEmptyTarget: true
+      const nonEmptyAdapter = new InMemoryTransactionalLoadAdapter();
+      nonEmptyAdapter.store.get('users')!.push({ id: 'usr-preexisting-row' });
+
+      await assert.rejects(
+        () =>
+          loadToPostgres(mapped, report, {
+            connectionString: connUrl,
+            expectedEndpointFingerprint: fp,
+            batchSize: 150,
+            requireEmptyTarget: true,
+            executor: nonEmptyAdapter,
+            sourceIntegrity: fixture.sourceIntegrity,
+          }),
+        (err: unknown) =>
+          err instanceof EtlTargetNotEmptyError &&
+          err.nonEmptyTables.some((t) => t.table === 'users' && t.count === 1)
+      );
+      // Pastikan tidak ada mutasi apa pun yang masuk ke database target
+      assert.equal(nonEmptyAdapter.getTotalCommittedRows(), 1);
+      assert.equal(nonEmptyAdapter.recordedBatches.length, 0);
+
+      // Target benar-benar kosong -> lulus dengan requireEmptyTarget: true
+      const emptyAdapter = new InMemoryTransactionalLoadAdapter();
+      const res = await loadToPostgres(mapped, report, {
+        connectionString: connUrl,
+        expectedEndpointFingerprint: fp,
+        batchSize: 150,
+        requireEmptyTarget: true,
+        executor: emptyAdapter,
+        sourceIntegrity: fixture.sourceIntegrity,
+      });
+      assert.equal(res.status, 'COMMITTED');
+      assert.equal(res.totalInsertedRecords, report.summary.totalValidRecords);
+      assert.equal(res.totalFinalPgRecords, report.summary.totalValidRecords);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('40. Validasi integritas backup sumber resmi data/backups/backup-registry.json (read-only)', () => {
+    // Verifikasi read-only terhadap sumber data nyata & backup terbaru di repository
+    const verified = verifySourceBackupIntegrity();
+    assert.equal(verified.sourceSha256, verified.backupSha256);
+    assert.equal(verified.sourceSha256.length, 64);
+    assert.ok(verified.backupFilename.startsWith('codepath-backup-'));
+    assert.ok(
+      fs.existsSync(path.resolve(process.cwd(), 'data', 'backups', verified.backupFilename))
+    );
+
+    // Verifikasi penolakan jika checksum backup diubah di direktori temp terisolasi
+    const fixture = createTempVerifiedSourceFixture(dbPath);
+    try {
+      fs.appendFileSync(fixture.backupFilePath, '\n', 'utf-8');
+      assert.throws(
+        () => verifySourceBackupIntegrity(fixture.sourceIntegrity),
+        (err: unknown) =>
+          err instanceof EtlSourceIntegrityError &&
+          (err.reason === 'BACKUP_CHECKSUM_CORRUPT' || err.reason === 'SOURCE_BACKUP_MISMATCH')
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('41. Kompatibilitas 4 migrasi Drizzle (0000–0003) & uji isolated PGlite restore pada pg-backup.ts', async () => {
+    const migrationsDir = path.resolve(process.cwd(), 'drizzle', 'migrations');
+    const journalPath = path.join(migrationsDir, 'meta', '_journal.json');
+    const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8')) as {
+      entries: Array<{ idx: number; when: number; tag: string }>;
+    };
+    assert.equal(journal.entries.length, 4);
+    assert.equal(journal.entries[3].tag, '0003_shared_ip_rate_limits');
+
+    const ddlMigrations: BundledDdlMigration[] = journal.entries.map((entry) => {
+      const filename = `${entry.tag}.sql`;
+      const sqlContent = fs.readFileSync(path.join(migrationsDir, filename), 'utf8');
+      const sha256 = crypto.createHash('sha256').update(sqlContent).digest('hex');
+      return {
+        idx: entry.idx,
+        tag: entry.tag,
+        filename,
+        when: entry.when,
+        sha256,
+        sql: sqlContent,
+      };
+    });
+
+    const drizzleMigrations: DrizzleMigrationRecord[] = ddlMigrations.map((m, idx) => ({
+      id: idx + 1,
+      hash: m.sha256,
+      createdAt: String(m.when),
+    }));
+
+    // 1. Validasi journal untuk 4 migrasi resmi (termasuk 0003_shared_ip_rate_limits) lulus
+    const validCheck = validateBackupMigrationsAgainstJournal(
+      ddlMigrations,
+      drizzleMigrations,
+      4,
+      migrationsDir
+    );
+    assert.equal(validCheck.compatible, true);
+    assert.deepEqual(validCheck.issues, []);
+
+    // 2. Tampering pada SQL atau hash wajib ditolak
+    const tamperedDdl = ddlMigrations.map((m, idx) =>
+      idx === 3 ? { ...m, sql: `${m.sql}\n-- tampered` } : m
+    );
+    const tamperedCheck = validateBackupMigrationsAgainstJournal(
+      tamperedDdl,
+      drizzleMigrations,
+      4,
+      migrationsDir
+    );
+    assert.equal(tamperedCheck.compatible, false);
+    assert.ok(tamperedCheck.issues.length > 0);
+
+    // 3. Uji restore terisolasi penuh pada PGlite in-memory untuk snapshot production 4 migrasi (0 rows, 28 tables)
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codepath-pg-backup-test-'));
+    try {
+      const tables: Record<string, Record<string, unknown>[]> = {};
+      const rowCounts: Record<string, number> = {};
+      for (const t of ORDERED_PG_TABLES) {
+        tables[t] = [];
+        rowCounts[t] = 0;
+      }
+
+      const schemaPayload: PostgresSnapshotFile['schema'] = {
+        enums: [],
+        columns: [],
+        foreignKeys: [],
+        primaryKeys: [],
+        uniqueConstraints: [],
+        checkConstraints: [],
+        indexes: [],
+        drizzleMigrations,
+        ddlMigrations,
+      };
+
+      const payloadSha256 = crypto.createHash('sha256').update(JSON.stringify(tables)).digest('hex');
+      const schemaSha256 = crypto.createHash('sha256').update(JSON.stringify(schemaPayload)).digest('hex');
+
+      const snapshot: PostgresSnapshotFile = {
+        formatVersion: 'codepath-pg-logical-v2',
+        metadata: {
+          id: 'pgbkp-test-prod-4mig',
+          filename: 'codepath-pg-backup-test-prod.json',
+          createdAt: '2026-12-18T12:30:00.000Z',
+          pgVersion: 'PostgreSQL 17',
+          targetBranch: EXPECTED_PRODUCTION_BRANCH,
+          database: 'neondb',
+          schema: 'public',
+          targetFingerprint: EXPECTED_PRODUCTION_FINGERPRINT,
+          sourceTransactionMode: 'REPEATABLE READ READ ONLY',
+          sourceWritesPerformed: false,
+          ddlExecutedOnSource: false,
+          tableCount: 28,
+          enumCount: 16,
+          fkCount: 30,
+          pkCount: 28,
+          uniqueCount: 7,
+          checkCount: 6,
+          indexCount: 80,
+          appliedMigrationsCount: 4,
+          totalRows: 0,
+          rowCounts,
+          payloadSha256,
+          schemaSha256,
+          checksumSha256: payloadSha256,
+          independentOfJson: true,
+        },
+        schema: schemaPayload,
+        tables,
+      };
+
+      const snapshotPath = path.join(tempDir, 'codepath-pg-backup-test-prod.json');
+      const serialized = JSON.stringify(snapshot, null, 2);
+      fs.writeFileSync(snapshotPath, serialized, 'utf8');
+      const fileSha256 = crypto.createHash('sha256').update(serialized).digest('hex');
+      fs.writeFileSync(`${snapshotPath}.sha256`, `${fileSha256}  codepath-pg-backup-test-prod.json\n`, 'utf8');
+
+      const restoreResult = await verifyPostgresSnapshotInIsolatedPglite(snapshotPath, {
+        persistReport: false,
+      });
+      assert.equal(restoreResult.isolatedFromStaging, true);
+      assert.equal(restoreResult.stagingConnectionOpened, false);
+      assert.equal(restoreResult.fileSha256Match, true);
+      assert.equal(restoreResult.payloadSha256Match, true);
+      assert.equal(restoreResult.schemaSha256Match, true);
+      assert.equal(restoreResult.migrationJournalCompatible, true);
+      assert.deepEqual(restoreResult.migrationJournalIssues, []);
+      assert.deepEqual(restoreResult.ddlMigrationsApplied, [
+        '0000_volatile_silver_fox',
+        '0001_lean_starbolt',
+        '0002_mushy_iron_patriot',
+        '0003_shared_ip_rate_limits',
+      ]);
+      assert.equal(restoreResult.countsComparison.tables.restored, 28);
+      assert.equal(restoreResult.countsComparison.enums.restored, 16);
+      assert.equal(restoreResult.countsComparison.foreignKeys.restored, 30);
+      assert.equal(restoreResult.countsComparison.checkConstraints.restored, 6);
+      assert.equal(restoreResult.countsComparison.indexes.restored, 80);
+      assert.equal(restoreResult.countsComparison.appliedMigrations.restored, 4);
+      assert.equal(restoreResult.tableNamesMatch, true);
+      assert.equal(restoreResult.superAdminRestoredValid, true);
+      assert.equal(restoreResult.allChecksPassed, true);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('42. Kebijakan excludeSessions melewatkan 2 sessions lama tanpa error/warning dan menjaga tabel sessions=0 saat ETL', async () => {
+    const fixture = createTempVerifiedSourceFixture(dbPath);
+    try {
+      const { mapped, report } = mapAndValidateJsonData(rawDb, { excludeSessions: true });
+      assert.equal(report.overallStatus, 'PASS');
+      assert.equal(report.summary.totalSourceRecords, 1400);
+      assert.equal(report.summary.totalValidRecords, 1398);
+      assert.equal(report.summary.excludedSessionsCount, 2);
+      assert.equal(report.summary.totalErrorRecords, 0);
+      assert.equal(report.summary.totalWarnings, 0);
+      assert.equal(report.summary.totalBrokenFk, 0);
+      assert.equal(report.summary.totalCoinMismatches, 0);
+      assert.equal(mapped.sessions.length, 0);
+      assert.equal(mapped.users.length, 2);
+
+      const connUrl = createSyntheticDirectUrl();
+      const fp = computeEndpointFingerprint(connUrl);
+      const adapter = new InMemoryTransactionalLoadAdapter();
+      const res = await loadToPostgres(mapped, report, {
+        connectionString: connUrl,
+        expectedEndpointFingerprint: fp,
+        batchSize: 150,
+        requireEmptyTarget: true,
+        executor: adapter,
+        sourceIntegrity: fixture.sourceIntegrity,
+      });
+      assert.equal(res.status, 'COMMITTED');
+      assert.equal(res.totalInsertedRecords, 1398);
+      assert.equal(res.totalFinalPgRecords, 1398);
+      assert.equal(adapter.store.get('sessions')?.length, 0);
+      assert.equal(adapter.store.get('users')?.length, 2);
     } finally {
       fixture.cleanup();
     }

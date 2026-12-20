@@ -626,7 +626,7 @@ describe('OpsReadinessService — Stage 4B.1 Read-Only Live PostgreSQL Inspectio
       assert.equal(report.tables.expectedCount, 28);
       assert.equal(report.tables.foundExpectedCount, 28);
       assert.equal(report.tables.totalPgRows, 0);
-      assert.equal(report.tables.totalJsonRows, 1392);
+      assert.equal(report.tables.totalJsonRows, 1400);
       assert.equal(report.databaseState, 'EMPTY');
       assert.equal(report.authRateLimitsAudit?.compliant, true);
       assert.equal(report.authRateLimitsAudit?.expected7ColumnsPresent, true);

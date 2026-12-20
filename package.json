@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "NODE_ENV=test tsx --test src/backend/rules.test.ts src/backend/test-isolation.test.ts src/backend/companion.test.ts src/backend/etl.test.ts src/backend/phase6-2.test.ts src/backend/rate-limit.test.ts src/backend/rate-limit-cleanup.test.ts src/backend/html-css-evaluator.test.ts src/backend/playground.test.ts src/backend/python-curriculum.test.ts src/backend/python-evaluator.test.ts src/backend/security-audit.test.ts src/backend/stage4b21-hardening.test.ts src/backend/stage4b22-rate-limit.test.ts src/backend/stage4b23-auth-email.test.ts src/backend/stage4b24-auth-readiness.test.ts",
+    "test": "NODE_ENV=test tsx --test src/backend/rules.test.ts src/backend/test-isolation.test.ts src/backend/companion.test.ts src/backend/etl.test.ts src/backend/phase6-2.test.ts src/backend/rate-limit.test.ts src/backend/rate-limit-cleanup.test.ts src/backend/html-css-evaluator.test.ts src/backend/playground.test.ts src/backend/python-curriculum.test.ts src/backend/python-evaluator.test.ts src/backend/security-audit.test.ts src/backend/stage4b21-hardening.test.ts src/backend/stage4b22-rate-limit.test.ts src/backend/stage4b23-auth-email.test.ts src/backend/stage4b24-auth-readiness.test.ts src/components/student/learning-paths-routing.test.ts",
     "test:pg": "CODEPATH_DB_DRIVER=postgres tsx --test src/backend/phase6-3-pg.test.ts",
     "reset:admin": "tsx scripts/reset-admin-password.ts",
     "db:migrate": "drizzle-kit migrate",

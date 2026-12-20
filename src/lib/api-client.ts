@@ -439,12 +439,12 @@ class ApiClient {
   // Learning Paths & Modules
   async getLearningPaths() {
     const res = await this.request<{ paths: LearningPath[] }>('/learning-paths');
-    return res.paths;
+    return Array.isArray(res.paths) ? res.paths : [];
   }
 
   async getLearningPathBySlug(slug: string) {
     return this.request<{ path: LearningPath; modules: (Module & { lessons: Lesson[] })[] }>(
-      `/learning-paths/${slug}`
+      `/learning-paths/${encodeURIComponent(slug)}`
     );
   }
 

@@ -30,12 +30,31 @@ export interface EtlFkValidationResult {
   brokenSampleIds: string[];
 }
 
+export interface CoinReconciliationMismatch {
+  userId: string;
+  walletBalance: number | null;
+  transactionSum: number;
+  transactionCount: number;
+  reason: string;
+}
+
+export interface CoinReconciliationResult {
+  status: 'PASS' | 'FAIL';
+  checkedUsers: number;
+  mismatches: CoinReconciliationMismatch[];
+}
+
+export interface MapAndValidateOptions {
+  excludeSessions?: boolean;
+}
+
 export interface EtlDryRunReport {
   timestamp: string;
   sourceFile: string;
   totalTables: number;
   tableResults: Record<string, EtlRowValidationResult>;
   fkResults: EtlFkValidationResult[];
+  coinReconciliation: CoinReconciliationResult;
   overallStatus: 'PASS' | 'FAIL';
   summary: {
     totalSourceRecords: number;
@@ -44,7 +63,100 @@ export interface EtlDryRunReport {
     totalWarnings: number;
     totalFkTested: number;
     totalBrokenFk: number;
+    totalCoinMismatches: number;
+    excludedSessionsCount: number;
   };
+}
+
+export class EtlCoinReconciliationError extends Error {
+  public readonly mismatches: CoinReconciliationMismatch[];
+
+  constructor(mismatches: CoinReconciliationMismatch[], message: string) {
+    super(message);
+    this.name = 'EtlCoinReconciliationError';
+    this.mismatches = mismatches;
+  }
+}
+
+export class EtlTargetNotEmptyError extends Error {
+  public readonly nonEmptyTables: Array<{ table: string; count: number }>;
+
+  constructor(nonEmptyTables: Array<{ table: string; count: number }>, message: string) {
+    super(message);
+    this.name = 'EtlTargetNotEmptyError';
+    this.nonEmptyTables = nonEmptyTables;
+  }
+}
+
+/**
+ * Validates that for every user present in coin_wallets or coin_transactions,
+ * coin_wallets.balance === SUM(coin_transactions.amount) with zero discrepancies.
+ */
+export function validateCoinReconciliation(
+  mapped: Pick<MappedDatabaseRecords, 'coinWallets' | 'coinTransactions'>
+): CoinReconciliationResult {
+  const walletByUser = new Map<string, number>();
+  for (const w of mapped.coinWallets) {
+    walletByUser.set(w.userId, w.balance);
+  }
+
+  const txStatsByUser = new Map<string, { sum: number; count: number }>();
+  for (const tx of mapped.coinTransactions) {
+    const cur = txStatsByUser.get(tx.userId) ?? { sum: 0, count: 0 };
+    cur.sum += tx.amount;
+    cur.count += 1;
+    txStatsByUser.set(tx.userId, cur);
+  }
+
+  const allUserIds = new Set<string>([...walletByUser.keys(), ...txStatsByUser.keys()]);
+  const mismatches: CoinReconciliationMismatch[] = [];
+
+  for (const userId of allUserIds) {
+    const hasWallet = walletByUser.has(userId);
+    const walletBalance = hasWallet ? walletByUser.get(userId)! : null;
+    const txStats = txStatsByUser.get(userId) ?? { sum: 0, count: 0 };
+
+    if (!hasWallet) {
+      mismatches.push({
+        userId,
+        walletBalance: null,
+        transactionSum: txStats.sum,
+        transactionCount: txStats.count,
+        reason: `User "${userId}" memiliki ${txStats.count} coin_transactions (total=${txStats.sum}) tanpa record coin_wallets.`,
+      });
+      continue;
+    }
+
+    if (walletBalance !== txStats.sum) {
+      mismatches.push({
+        userId,
+        walletBalance,
+        transactionSum: txStats.sum,
+        transactionCount: txStats.count,
+        reason: `Saldo coin_wallets (${walletBalance}) tidak sama dengan jumlah coin_transactions (${txStats.sum}, ${txStats.count} transaksi) untuk user "${userId}".`,
+      });
+    }
+  }
+
+  return {
+    status: mismatches.length === 0 ? 'PASS' : 'FAIL',
+    checkedUsers: allUserIds.size,
+    mismatches,
+  };
+}
+
+export function assertCoinReconciliation(
+  mapped: Pick<MappedDatabaseRecords, 'coinWallets' | 'coinTransactions'>
+): CoinReconciliationResult {
+  const result = validateCoinReconciliation(mapped);
+  if (result.status !== 'PASS') {
+    const details = result.mismatches.map((m) => m.reason).join('; ');
+    throw new EtlCoinReconciliationError(
+      result.mismatches,
+      `[ETL Coin Reconciliation Error] Rekonsiliasi saldo coin gagal sebelum transaksi (${result.mismatches.length} mismatch): ${details}`
+    );
+  }
+  return result;
 }
 
 export interface MappedDatabaseRecords {
@@ -420,11 +532,13 @@ function parseNonNegativeInteger(
  * into strongly-typed PostgreSQL records for all 27 tables.
  */
 export function mapAndValidateJsonData(
-  rawJson: DatabaseSchema
+  rawJson: DatabaseSchema,
+  options: MapAndValidateOptions = {}
 ): {
   mapped: MappedDatabaseRecords;
   report: EtlDryRunReport;
 } {
+  const excludeSessions = options.excludeSessions === true;
   const tableResults: Record<string, EtlRowValidationResult> = {};
 
   const initTableResult = (table: string, sourceCount: number): EtlRowValidationResult => ({
@@ -843,33 +957,36 @@ export function mapAndValidateJsonData(
   const rawSessions = rawJson.sessions || [];
   const resSessions = initTableResult('sessions', rawSessions.length);
   const mappedSessions: MappedDatabaseRecords['sessions'] = [];
+  const excludedSessionsCount = excludeSessions ? rawSessions.length : 0;
 
-  rawSessions.forEach((s, idx) => {
-    const recordId = s.id || `row_${idx}`;
-    if (!s.id || typeof s.id !== 'string') {
-      resSessions.errorCount++;
-      resSessions.errors.push(`Row ${idx} (id: ${recordId}): Missing or invalid id`);
-      return;
-    }
-    if (sessionIds.has(s.id)) {
-      resSessions.errorCount++;
-      resSessions.errors.push(`Row ${idx} (id: ${s.id}): Duplicate session id "${s.id}"`);
-      return;
-    }
-    if (!s.userId || typeof s.userId !== 'string') {
-      resSessions.errorCount++;
-      resSessions.errors.push(`Row ${idx} (id: ${s.id}): Missing or invalid userId`);
-      return;
-    }
-    sessionIds.add(s.id);
-    mappedSessions.push({
-      id: s.id,
-      userId: s.userId,
-      expiresAt: parseDate(s.expiresAt),
-      createdAt: parseDate(s.createdAt),
+  if (!excludeSessions) {
+    rawSessions.forEach((s, idx) => {
+      const recordId = s.id || `row_${idx}`;
+      if (!s.id || typeof s.id !== 'string') {
+        resSessions.errorCount++;
+        resSessions.errors.push(`Row ${idx} (id: ${recordId}): Missing or invalid id`);
+        return;
+      }
+      if (sessionIds.has(s.id)) {
+        resSessions.errorCount++;
+        resSessions.errors.push(`Row ${idx} (id: ${s.id}): Duplicate session id "${s.id}"`);
+        return;
+      }
+      if (!s.userId || typeof s.userId !== 'string') {
+        resSessions.errorCount++;
+        resSessions.errors.push(`Row ${idx} (id: ${s.id}): Missing or invalid userId`);
+        return;
+      }
+      sessionIds.add(s.id);
+      mappedSessions.push({
+        id: s.id,
+        userId: s.userId,
+        expiresAt: parseDate(s.expiresAt),
+        createdAt: parseDate(s.createdAt),
+      });
+      resSessions.validCount++;
     });
-    resSessions.validCount++;
-  });
+  }
   tableResults['sessions'] = resSessions;
 
   // 7. email_verification_tokens
@@ -2270,7 +2387,11 @@ export function mapAndValidateJsonData(
     totalBrokenFk += fk.brokenCount;
   });
 
-  const overallStatus = totalErrorRecords === 0 && totalBrokenFk === 0 ? 'PASS' : 'FAIL';
+  const coinReconciliation = validateCoinReconciliation(mapped);
+  const totalCoinMismatches = coinReconciliation.mismatches.length;
+
+  const overallStatus =
+    totalErrorRecords === 0 && totalBrokenFk === 0 && totalCoinMismatches === 0 ? 'PASS' : 'FAIL';
 
   const report: EtlDryRunReport = {
     timestamp: new Date().toISOString(),
@@ -2278,6 +2399,7 @@ export function mapAndValidateJsonData(
     totalTables: Object.keys(tableResults).length,
     tableResults,
     fkResults,
+    coinReconciliation,
     overallStatus,
     summary: {
       totalSourceRecords,
@@ -2286,6 +2408,8 @@ export function mapAndValidateJsonData(
       totalWarnings,
       totalFkTested,
       totalBrokenFk,
+      totalCoinMismatches,
+      excludedSessionsCount,
     },
   };
 
@@ -2298,6 +2422,8 @@ export function mapAndValidateJsonData(
 
 export const EXPECTED_TEST_BRANCH_NAME = 'codepath-etl-test';
 export const EXPECTED_TEST_ENDPOINT_FINGERPRINT = '5f90029e6199';
+export const EXPECTED_PRODUCTION_BRANCH_NAME = 'production';
+export const EXPECTED_PRODUCTION_ENDPOINT_FINGERPRINT = '9527d982d8df';
 export const DEFAULT_ETL_BATCH_SIZE = 150;
 export const MIN_ETL_BATCH_SIZE = 100;
 export const MAX_ETL_BATCH_SIZE = 200;
@@ -2573,6 +2699,7 @@ export interface LoadToPostgresOptions {
   expectedEndpointFingerprint?: string;
   batchSize?: number;
   allowPhysicalExecution?: boolean;
+  requireEmptyTarget?: boolean;
   executor?: EtlDatabaseExecutor;
   sourceIntegrity?: VerifySourceIntegrityOptions;
 }
@@ -2795,8 +2922,14 @@ export function validateLoadTargetConnection(
 
   const endpointFingerprint = computeEndpointFingerprint(connectionString);
   if (endpointFingerprint !== expectedEndpointFingerprint) {
+    const targetLabel =
+      expectedEndpointFingerprint === EXPECTED_PRODUCTION_ENDPOINT_FINGERPRINT
+        ? `${EXPECTED_PRODUCTION_BRANCH_NAME} (${EXPECTED_PRODUCTION_ENDPOINT_FINGERPRINT})`
+        : expectedEndpointFingerprint === EXPECTED_TEST_ENDPOINT_FINGERPRINT
+          ? `${EXPECTED_TEST_BRANCH_NAME} (${EXPECTED_TEST_ENDPOINT_FINGERPRINT})`
+          : expectedEndpointFingerprint;
     throw new Error(
-      `[ETL Security Error] Endpoint fingerprint tidak cocok dengan target pengujian ${EXPECTED_TEST_BRANCH_NAME}. Eksekusi dibatalkan.`
+      `[ETL Security Error] Endpoint fingerprint tidak cocok dengan target ${targetLabel} (actual=${endpointFingerprint}). Eksekusi dibatalkan.`
     );
   }
 
@@ -2809,24 +2942,34 @@ export function validateLoadTargetConnection(
 /**
  * Phase 1 Hardened Transactional ETL Load Executor Design.
  *
- * - Validates DRY-RUN status (0 errors, 0 broken FKs)
- * - Enforces DATABASE_URL_DIRECT, TLS rejectUnauthorized: true, and test endpoint fingerprint
+ * - Validates DRY-RUN status (0 errors, 0 broken FKs, 0 coin reconciliation mismatches)
+ * - Enforces DATABASE_URL_DIRECT, TLS rejectUnauthorized: true, and explicit target endpoint fingerprint
+ * - Enforces Coin reconciliation (coin_wallets.balance === SUM(coin_transactions.amount)) prior to DB transaction
+ * - Enforces empty target database check when targeting production (or when requireEmptyTarget is true)
  * - Processes all 27 tables in strict 6-level topological dependency order
  * - Wraps entire execution in ONE atomic transaction (full rollback on any error)
  * - Uses 100-200 record batches with ON CONFLICT DO NOTHING + silent divergence detection
  * - Verifies final DB counts and FK integrity across all 27 tables prior to commit
- * - Physical PostgreSQL execution remains LOCKED on Phase 1 unless explicitly injected with a test executor
+ * - Physical PostgreSQL execution remains LOCKED by default unless explicitly authorized
  */
 export async function loadToPostgres(
   mapped: MappedDatabaseRecords,
   report: EtlDryRunReport,
   options: LoadToPostgresOptions = {}
 ): Promise<LoadToPostgresResult> {
-  if (report.overallStatus !== 'PASS' || report.summary.totalErrorRecords > 0 || report.summary.totalBrokenFk > 0) {
+  if (
+    report.overallStatus !== 'PASS' ||
+    report.summary.totalErrorRecords > 0 ||
+    report.summary.totalBrokenFk > 0 ||
+    report.summary.totalCoinMismatches > 0
+  ) {
     throw new Error(
-      `[ETL Precondition Error] Validasi DRY-RUN tidak lulus (errors=${report.summary.totalErrorRecords}, brokenFk=${report.summary.totalBrokenFk}).`
+      `[ETL Precondition Error] Validasi DRY-RUN tidak lulus (errors=${report.summary.totalErrorRecords}, brokenFk=${report.summary.totalBrokenFk}, coinMismatches=${report.summary.totalCoinMismatches}).`
     );
   }
+
+  // Always enforce Coin reconciliation guard directly on mapped records before any DB transaction
+  assertCoinReconciliation(mapped);
 
   const batchSize = options.batchSize ?? DEFAULT_ETL_BATCH_SIZE;
   if (batchSize < MIN_ETL_BATCH_SIZE || batchSize > MAX_ETL_BATCH_SIZE) {
@@ -2835,11 +2978,14 @@ export async function loadToPostgres(
     );
   }
 
+  const expectedFingerprint =
+    options.expectedEndpointFingerprint ?? EXPECTED_TEST_ENDPOINT_FINGERPRINT;
+  const requireEmptyTarget =
+    options.requireEmptyTarget ??
+    expectedFingerprint === EXPECTED_PRODUCTION_ENDPOINT_FINGERPRINT;
+
   const connectionString = options.connectionString ?? process.env.DATABASE_URL_DIRECT;
-  const targetInfo = validateLoadTargetConnection(
-    connectionString,
-    options.expectedEndpointFingerprint ?? EXPECTED_TEST_ENDPOINT_FINGERPRINT
-  );
+  const targetInfo = validateLoadTargetConnection(connectionString, expectedFingerprint);
 
   // Source Checksum Guard (ALWAYS enforced before load; no fallback to older backups)
   const verifiedSnapshot = verifySourceBackupIntegrity(options.sourceIntegrity);
@@ -2859,7 +3005,7 @@ export async function loadToPostgres(
     );
   };
 
-  // Phase 1 Safety Lock: physical PostgreSQL execution is NOT activated in Phase 1
+  // Phase 1 Safety Lock: physical PostgreSQL execution is NOT activated by default
   if (!options.executor) {
     if (!options.allowPhysicalExecution) {
       throw new Error(
@@ -2867,7 +3013,7 @@ export async function loadToPostgres(
       );
     }
 
-    // Phase 2 path (reachable only when allowPhysicalExecution=true in authorized Phase 2)
+    // Phase 2 path (reachable only when allowPhysicalExecution=true in authorized execution)
     const { Pool } = pg;
     const pool = new Pool(createPoolConfig(connectionString!, false));
     try {
@@ -2878,7 +3024,8 @@ export async function loadToPostgres(
         batchSize,
         targetInfo.endpointFingerprint,
         drizzleExecutor,
-        midTxIntegrityCheck
+        midTxIntegrityCheck,
+        { requireEmptyTarget }
       );
       return {
         ...res,
@@ -2895,7 +3042,8 @@ export async function loadToPostgres(
     batchSize,
     targetInfo.endpointFingerprint,
     options.executor,
-    midTxIntegrityCheck
+    midTxIntegrityCheck,
+    { requireEmptyTarget }
   );
   return {
     ...res,
@@ -2909,13 +3057,31 @@ export async function executeTransactionalLoad(
   batchSize: number,
   endpointFingerprint: string,
   executor: EtlDatabaseExecutor,
-  onBeforeCommitCheck?: () => void
+  onBeforeCommitCheck?: () => void,
+  options?: { requireEmptyTarget?: boolean }
 ): Promise<LoadToPostgresResult> {
   if (ETL_LOAD_PLAN.length !== 27) {
     throw new Error(`[ETL Plan Error] Harus memproses tepat 27 tabel (ditemukan: ${ETL_LOAD_PLAN.length}).`);
   }
 
   return executor.runInTransaction(async (tx) => {
+    if (options?.requireEmptyTarget) {
+      const nonEmptyTables: Array<{ table: string; count: number }> = [];
+      for (const spec of ETL_LOAD_PLAN) {
+        const count = await tx.countRows(spec);
+        if (count > 0) {
+          nonEmptyTables.push({ table: spec.tableName, count });
+        }
+      }
+      if (nonEmptyTables.length > 0) {
+        const summary = nonEmptyTables.map((t) => `${t.table}=${t.count}`).join(', ');
+        throw new EtlTargetNotEmptyError(
+          nonEmptyTables,
+          `[ETL Target Guard Error] Database target tidak kosong (${nonEmptyTables.length} tabel berisi data: ${summary}). Eksekusi dibatalkan sebelum menulis data.`
+        );
+      }
+    }
+
     const tableSummaries: TableLoadSummary[] = [];
     let totalSourceRecords = 0;
     let totalInsertedRecords = 0;
@@ -3111,10 +3277,14 @@ export async function executeTransactionalLoad(
 export async function runEtl(overrideArgs?: string[]) {
   const args = overrideArgs || process.argv.slice(2);
   const isLoadRequested = args.includes('--mode=load') || args.includes('-m=load');
+  const excludeSessions = args.includes('--exclude-sessions');
 
   console.log('===============================================================');
   console.log(' CODEPATH ETL JSON TO POSTGRESQL MIGRATION PIPELINE');
   console.log(` Mode: ${isLoadRequested ? 'LOAD (STRICT GATEKEEPER)' : 'DRY-RUN (DEFAULT / AUDIT ONLY)'}`);
+  if (excludeSessions) {
+    console.log(' Policy: EXCLUDE SESSIONS (sessions lama dilewati secara sengaja)');
+  }
   console.log('===============================================================\n');
 
   const DATA_PATH = path.resolve(process.cwd(), 'data', 'database.json');
@@ -3130,7 +3300,7 @@ export async function runEtl(overrideArgs?: string[]) {
 
   console.log(`[ETL] Membaca data sumber dari: ${DATA_PATH}`);
   console.log(`[ETL] SHA-256 Sumber: ${sourceSha256}`);
-  const { mapped, report } = mapAndValidateJsonData(parsedJson);
+  const { mapped, report } = mapAndValidateJsonData(parsedJson, { excludeSessions });
 
   console.log('\n--- RINGKASAN VALIDASI PER TABEL (27 TABEL) ---');
   console.table(
@@ -3159,10 +3329,16 @@ export async function runEtl(overrideArgs?: string[]) {
   console.log(` STATUS ETL KESELURUHAN: ${report.overallStatus === 'PASS' ? 'LULUS (PASS)' : 'GAGAL (FAIL)'}`);
   console.log(` Total Record Sumber : ${report.summary.totalSourceRecords}`);
   console.log(` Total Record Valid  : ${report.summary.totalValidRecords}`);
+  if (report.summary.excludedSessionsCount > 0) {
+    console.log(` Sessions Dilewati   : ${report.summary.excludedSessionsCount} (kebijakan excludeSessions)`);
+  }
   console.log(` Total Record Error  : ${report.summary.totalErrorRecords}`);
   console.log(` Total Warnings      : ${report.summary.totalWarnings}`);
   console.log(` Total FK Diuji (30) : ${report.summary.totalFkTested}`);
   console.log(` Total Broken FK     : ${report.summary.totalBrokenFk}`);
+  console.log(
+    ` Coin Reconciliation : ${report.coinReconciliation.status} (${report.coinReconciliation.checkedUsers} user diperiksa, ${report.summary.totalCoinMismatches} mismatch)`
+  );
   console.log('===============================================================\n');
 
   if (report.overallStatus !== 'PASS') {

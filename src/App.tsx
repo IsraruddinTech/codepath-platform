@@ -23,13 +23,17 @@ import { PlaygroundHub } from './components/playground/PlaygroundHub';
 
 import { ThemeProvider } from './context/ThemeContext';
 import { extractValidAuthUser, getPostAuthRedirectView, isAdminRole } from './lib/auth-ui-utils';
+import {
+  buildLearningPathsUrl,
+  parseLearningPathsRouteFromSearch,
+} from './components/student/learning-paths-routing';
 
 function AppContent() {
   const { user, isLoading } = useAuth();
   const [currentView, setCurrentView] = useState<string>('landing');
   const [activeLessonId, setActiveLessonId] = useState<string>('les-1-1');
   const [activeQuizModuleId, setActiveQuizModuleId] = useState<string>('mod-1');
-  const [activePathSlug, setActivePathSlug] = useState<string>('javascript-untuk-pemula');
+  const [activePathSlug, setActivePathSlug] = useState<string | undefined>(undefined);
   const [inviteToken, setInviteToken] = useState<string>('');
   const [resetPasswordToken, setResetPasswordToken] = useState<string>('');
 
@@ -130,7 +134,8 @@ function AppContent() {
         if (module) setActiveQuizModuleId(module);
         setCurrentView('quiz');
       } else if (view === 'learning-paths' || view === 'path-detail' || path) {
-        if (path) setActivePathSlug(path);
+        const parsedLp = parseLearningPathsRouteFromSearch(window.location.search);
+        setActivePathSlug(parsedLp.slug);
         setCurrentView('learning-paths');
       } else if (view && ['landing', 'dashboard', 'admin', 'profile', 'companion', 'playground'].includes(view)) {
         setCurrentView(view);
@@ -174,13 +179,15 @@ function AppContent() {
       url.searchParams.delete('lesson');
       url.searchParams.delete('token');
     } else if (view === 'learning-paths') {
-      if (param) setActivePathSlug(param);
-      url.searchParams.set('view', 'learning-paths');
-      url.searchParams.delete('lesson');
-      url.searchParams.delete('module');
-      url.searchParams.delete('token');
+      const cleanSlug = param?.trim() || undefined;
+      setActivePathSlug(cleanSlug);
+      const nextUrl = buildLearningPathsUrl(window.location.href, cleanSlug);
+      window.history.pushState({}, '', nextUrl);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
     } else {
       url.searchParams.set('view', view);
+      url.searchParams.delete('path');
       url.searchParams.delete('lesson');
       url.searchParams.delete('module');
       url.searchParams.delete('token');
@@ -264,6 +271,7 @@ function AppContent() {
             onOpenLesson={handleOpenLesson}
             onOpenQuiz={handleOpenQuiz}
             selectedSlug={activePathSlug}
+            onSelectPathSlug={(slug) => navigate('learning-paths', slug)}
           />
         )}
 

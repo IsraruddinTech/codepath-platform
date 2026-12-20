@@ -265,6 +265,34 @@ Seluruh pemulihan pada operasional PostgreSQL **tidak bergantung pada `data/data
 ### D. Multi-Origin CSRF Allowlist (`CSRF_ALLOWED_ORIGINS`)
 - Produksi menggabungkan origin HTTPS valid dari `PUBLIC_APP_URL`, `APP_URL`, dan `CSRF_ALLOWED_ORIGINS` (comma-separated pure origin URL, menolak `http://`, `localhost`, wildcard `*`, kredensial, path non-root, query, dan fragment). Jika tidak ada origin valid di produksi, proteksi CSRF menolak mutasi berbasis cookie secara *fail-closed* (HTTP `403`).
 
+---
+
+## 13. Hardening ETL & PG Backup untuk Target Production Neon (Stage 2.5)
+
+### A. Target Database Eksplisit (Staging vs Production)
+- **Staging (dipertahankan penuh untuk pengujian):**
+  - Branch: `codepath-etl-test`
+  - Endpoint Fingerprint: `5f90029e6199`
+- **Production Baru (`codepath-production`):**
+  - Branch: `production`, Database: `neondb`, Schema: `public`
+  - Endpoint Fingerprint: `9527d982d8df`
+  - Skema resmi: **28 tabel** (`27` tabel data ETL + `auth_rate_limits`), **16 ENUM**, **30 Foreign Keys**, **80 Index**, dan **4 migrasi resmi Drizzle** (`0000_volatile_silver_fox`, `0001_lean_starbolt`, `0002_mushy_iron_patriot`, `0003_shared_ip_rate_limits`).
+  - Baseline sumber JSON terverifikasi (`data/database.json`): **1.400 record** valid lintas 27 tabel ETL (`1.565/1.565` referensi FK valid, `0` error, `0` warning).
+
+### B. Proteksi ETL (`scripts/migrate-json-to-pg.ts`)
+1. **Validasi Fingerprint Ketat:** Memeriksa kecocokan SHA-256 hostname `DATABASE_URL_DIRECT` terhadap target eksplisit (`EXPECTED_TEST_ENDPOINT_FINGERPRINT` atau `EXPECTED_PRODUCTION_ENDPOINT_FINGERPRINT`) serta memaksa TLS `rejectUnauthorized: true`.
+2. **Coin Reconciliation Guard (`validateCoinReconciliation` / `assertCoinReconciliation`):** Dijalankan baik pada `dry-run` maupun **sebelum transaksi ETL**; memastikan `coin_wallets.balance === SUM(coin_transactions.amount)` untuk setiap pengguna serta menolak transaksi tanpa wallet terkait (`EtlCoinReconciliationError`).
+3. **Empty Target Database Guard (`EtlTargetNotEmptyError`):** Aktif otomatis ketika target adalah `EXPECTED_PRODUCTION_ENDPOINT_FINGERPRINT` (atau saat `requireEmptyTarget: true`), memverifikasi seluruh 27 tabel ETL memiliki `0` baris di awal transaksi sebelum insert dilakukan.
+4. **Gatekeeper Lock Tetap Aktif:** `allowPhysicalExecution` default `false` dan `CLI --mode=load` tetap diblokir ketat sampai eksekusi resmi disetujui.
+
+### C. Backup & Isolated Restore PostgreSQL (`scripts/pg-backup.ts`)
+- Mendukung pemilihan target eksplisit melalui `--target=staging` (default) atau `--target=production` dengan verifikasi fingerprint target yang ketat.
+- Validasi migrasi tidak lagi bergantung pada flag lama `migration0003NotIncluded`; kini memverifikasi seluruh entri migrasi (`ddlMigrations` + `drizzle.__drizzle_migrations`) secara dinamis terhadap `drizzle/migrations/meta/_journal.json` (mendukung 4 migrasi penuh termasuk `0003_shared_ip_rate_limits`).
+- Contoh perintah backup & verifikasi terisolasi untuk production:
+  ```bash
+  npx tsx scripts/pg-backup.ts --mode=backup-and-verify --target=production
+  ```
+
 
 
 

@@ -13,6 +13,43 @@ export const EXPECTED_STAGING_DATABASE = 'neondb';
 export const EXPECTED_STAGING_SCHEMA = 'public';
 export const EXPECTED_STAGING_FINGERPRINT = '5f90029e6199';
 
+export const EXPECTED_PRODUCTION_BRANCH = 'production';
+export const EXPECTED_PRODUCTION_DATABASE = 'neondb';
+export const EXPECTED_PRODUCTION_SCHEMA = 'public';
+export const EXPECTED_PRODUCTION_FINGERPRINT = '9527d982d8df';
+
+export type PgBackupTarget = 'staging' | 'production';
+
+export interface PgBackupTargetConfig {
+  target: PgBackupTarget;
+  branch: string;
+  database: string;
+  schema: string;
+  fingerprint: string;
+}
+
+export function resolveBackupTargetConfig(target: PgBackupTarget = 'staging'): PgBackupTargetConfig {
+  if (target === 'production') {
+    return {
+      target: 'production',
+      branch: EXPECTED_PRODUCTION_BRANCH,
+      database: EXPECTED_PRODUCTION_DATABASE,
+      schema: EXPECTED_PRODUCTION_SCHEMA,
+      fingerprint: EXPECTED_PRODUCTION_FINGERPRINT,
+    };
+  }
+  if (target === 'staging') {
+    return {
+      target: 'staging',
+      branch: EXPECTED_STAGING_BRANCH,
+      database: EXPECTED_STAGING_DATABASE,
+      schema: EXPECTED_STAGING_SCHEMA,
+      fingerprint: EXPECTED_STAGING_FINGERPRINT,
+    };
+  }
+  throw new Error(`[PG Backup] Target backup tidak dikenal: "${String(target)}". Gunakan "staging" atau "production".`);
+}
+
 /**
  * All 28 public tables in strict topological Foreign Key insertion order.
  */
@@ -170,7 +207,8 @@ export interface IsolatedRestoreComparison {
   payloadSha256Match: boolean;
   schemaSha256Match: boolean;
   ddlMigrationsApplied: string[];
-  migration0003NotIncluded: boolean;
+  migrationJournalCompatible: boolean;
+  migrationJournalIssues: string[];
   countsComparison: {
     tables: { source: number; restored: number; match: boolean };
     enums: { source: number; restored: number; match: boolean };
@@ -242,6 +280,91 @@ function loadAppliedDdlMigrations(appliedCount: number): BundledDdlMigration[] {
   });
 }
 
+export function validateBackupMigrationsAgainstJournal(
+  ddlMigrations: readonly BundledDdlMigration[],
+  drizzleMigrations: readonly DrizzleMigrationRecord[],
+  appliedMigrationsCount: number,
+  migrationsDir = path.resolve(process.cwd(), 'drizzle', 'migrations')
+): { compatible: boolean; issues: string[] } {
+  const issues: string[] = [];
+  const journalPath = path.join(migrationsDir, 'meta', '_journal.json');
+
+  if (!fs.existsSync(journalPath)) {
+    return { compatible: false, issues: [`Journal migrasi tidak ditemukan di ${journalPath}`] };
+  }
+
+  const journal = JSON.parse(fs.readFileSync(journalPath, 'utf8')) as {
+    entries: Array<{ idx: number; when: number; tag: string }>;
+  };
+
+  if (appliedMigrationsCount <= 0) {
+    issues.push(`appliedMigrationsCount harus > 0 (ditemukan: ${appliedMigrationsCount})`);
+  }
+  if (ddlMigrations.length !== appliedMigrationsCount) {
+    issues.push(
+      `Jumlah ddlMigrations (${ddlMigrations.length}) tidak cocok dengan metadata.appliedMigrationsCount (${appliedMigrationsCount}).`
+    );
+  }
+  if (drizzleMigrations.length !== appliedMigrationsCount) {
+    issues.push(
+      `Jumlah drizzleMigrations (${drizzleMigrations.length}) tidak cocok dengan metadata.appliedMigrationsCount (${appliedMigrationsCount}).`
+    );
+  }
+  if (appliedMigrationsCount > journal.entries.length) {
+    issues.push(
+      `appliedMigrationsCount (${appliedMigrationsCount}) melebihi jumlah entri di _journal.json (${journal.entries.length}).`
+    );
+  }
+
+  const checkLen = Math.min(ddlMigrations.length, drizzleMigrations.length, journal.entries.length);
+  for (let i = 0; i < checkLen; i++) {
+    const bundled = ddlMigrations[i];
+    const dbRec = drizzleMigrations[i];
+    const journalEntry = journal.entries[i];
+
+    if (bundled.idx !== journalEntry.idx || bundled.tag !== journalEntry.tag) {
+      issues.push(
+        `Urutan/tag migrasi indeks ${i} tidak cocok (backup=${bundled.idx}:${bundled.tag}, journal=${journalEntry.idx}:${journalEntry.tag}).`
+      );
+    }
+    if (bundled.when !== journalEntry.when) {
+      issues.push(
+        `Timestamp 'when' migrasi ${bundled.tag} tidak cocok dengan journal (backup=${bundled.when}, journal=${journalEntry.when}).`
+      );
+    }
+
+    const actualBundledSha = computeBufferSha256(bundled.sql);
+    if (actualBundledSha !== bundled.sha256) {
+      issues.push(`SHA-256 SQL internal korup untuk ${bundled.filename}.`);
+    }
+
+    const repoSqlPath = path.join(migrationsDir, `${journalEntry.tag}.sql`);
+    if (!fs.existsSync(repoSqlPath)) {
+      issues.push(`File SQL migrasi resmi tidak ditemukan di repository: ${journalEntry.tag}.sql.`);
+    } else {
+      const repoSqlSha = computeBufferSha256(fs.readFileSync(repoSqlPath, 'utf8'));
+      if (actualBundledSha !== repoSqlSha) {
+        issues.push(
+          `SHA-256 SQL backup untuk ${bundled.tag} tidak cocok dengan file migrasi resmi repository.`
+        );
+      }
+      if (dbRec.hash !== repoSqlSha) {
+        issues.push(
+          `Hash drizzle.__drizzle_migrations untuk ${bundled.tag} tidak cocok dengan SHA-256 SQL resmi repository.`
+        );
+      }
+    }
+
+    if (String(dbRec.createdAt) !== String(journalEntry.when)) {
+      issues.push(
+        `created_at drizzle.__drizzle_migrations untuk ${bundled.tag} (${dbRec.createdAt}) tidak cocok dengan journal (${journalEntry.when}).`
+      );
+    }
+  }
+
+  return { compatible: issues.length === 0, issues };
+}
+
 export function hasVerifiedLogicalBackupForFingerprint(
   fingerprint: string = EXPECTED_STAGING_FINGERPRINT
 ): boolean {
@@ -276,7 +399,9 @@ export function hasVerifiedLogicalBackupForFingerprint(
  */
 export async function createPostgresSnapshot(options?: {
   env?: NodeJS.ProcessEnv;
+  target?: PgBackupTarget;
   expectedFingerprint?: string;
+  targetBranch?: string;
 }): Promise<{
   metadata: PostgresBackupMetadata;
   filePath: string;
@@ -284,7 +409,9 @@ export async function createPostgresSnapshot(options?: {
   metaFilePath: string;
 }> {
   const env = options?.env ?? process.env;
-  const expectedFingerprint = options?.expectedFingerprint ?? EXPECTED_STAGING_FINGERPRINT;
+  const targetConfig = resolveBackupTargetConfig(options?.target ?? 'staging');
+  const expectedFingerprint = options?.expectedFingerprint ?? targetConfig.fingerprint;
+  const targetBranch = options?.targetBranch ?? targetConfig.branch;
   const directUrl = env.DATABASE_URL_DIRECT?.trim();
   const connectionString = directUrl || env.DATABASE_URL?.trim();
 
@@ -295,7 +422,7 @@ export async function createPostgresSnapshot(options?: {
   const targetFingerprint = computeHostnameFingerprint(connectionString);
   if (targetFingerprint !== expectedFingerprint) {
     throw new Error(
-      `[PG Backup] Fingerprint target tidak cocok: actual=${targetFingerprint}, expected=${expectedFingerprint}. Operasi dihentikan.`
+      `[PG Backup] Fingerprint target tidak cocok (${targetConfig.target}/${targetBranch}): actual=${targetFingerprint}, expected=${expectedFingerprint}. Operasi dihentikan.`
     );
   }
 
@@ -328,7 +455,7 @@ export async function createPostgresSnapshot(options?: {
         version() AS version
     `);
     const ctx = ctxRes.rows[0];
-    if (!ctx || ctx.db_name !== EXPECTED_STAGING_DATABASE || ctx.schema_name !== EXPECTED_STAGING_SCHEMA) {
+    if (!ctx || ctx.db_name !== targetConfig.database || ctx.schema_name !== targetConfig.schema) {
       throw new Error(
         `[PG Backup] Target database/schema tidak sesuai: db=${ctx?.db_name}, schema=${ctx?.schema_name}.`
       );
@@ -547,7 +674,7 @@ export async function createPostgresSnapshot(options?: {
         filename,
         createdAt,
         pgVersion,
-        targetBranch: EXPECTED_STAGING_BRANCH,
+        targetBranch,
         database: ctx.db_name,
         schema: ctx.schema_name,
         targetFingerprint,
@@ -653,11 +780,15 @@ export async function verifyPostgresSnapshotInIsolatedPglite(
     );
   }
 
-  // Ensure Migration 0003 is NOT in the backed-up DDL
+  // Validate bundled DDL migrations and drizzle.__drizzle_migrations against official _journal.json
   const ddlMigrationsApplied: string[] = [];
-  const migration0003NotIncluded = !parsed.schema.ddlMigrations.some((m) =>
-    m.tag.startsWith('0003')
+  const journalValidation = validateBackupMigrationsAgainstJournal(
+    parsed.schema.ddlMigrations,
+    parsed.schema.drizzleMigrations,
+    parsed.metadata.appliedMigrationsCount
   );
+  const migrationJournalCompatible = journalValidation.compatible;
+  const migrationJournalIssues = journalValidation.issues;
 
   // Spin up a completely isolated local in-memory PostgreSQL engine (zero network/staging access)
   const pglite = new PGlite();
@@ -804,13 +935,17 @@ export async function verifyPostgresSnapshotInIsolatedPglite(
       WHERE id = 'usr-admin-1'
     `);
     const adminRow = adminCheckRes.rows[0];
-    const superAdminRestoredValid = Boolean(
-      adminRow &&
-        adminRow.role === 'SUPER_ADMIN' &&
-        adminRow.status === 'ACTIVE' &&
-        adminRow.email_verified === true &&
-        adminRow.has_bcrypt === true
-    );
+    const expectedUsersCount = parsed.metadata.rowCounts.users ?? 0;
+    const superAdminRestoredValid =
+      expectedUsersCount === 0
+        ? true
+        : Boolean(
+            adminRow &&
+              adminRow.role === 'SUPER_ADMIN' &&
+              adminRow.status === 'ACTIVE' &&
+              adminRow.email_verified === true &&
+              adminRow.has_bcrypt === true
+          );
 
     const countsComparison = {
       tables: {
@@ -877,7 +1012,8 @@ export async function verifyPostgresSnapshotInIsolatedPglite(
       payloadSha256Match,
       schemaSha256Match,
       ddlMigrationsApplied,
-      migration0003NotIncluded,
+      migrationJournalCompatible,
+      migrationJournalIssues,
       countsComparison,
       tableNamesMatch,
       missingTablesInRestored,
@@ -888,7 +1024,7 @@ export async function verifyPostgresSnapshotInIsolatedPglite(
         fileSha256Match &&
         payloadSha256Match &&
         schemaSha256Match &&
-        migration0003NotIncluded &&
+        migrationJournalCompatible &&
         tableNamesMatch &&
         allPerTableMatch &&
         allCountsMatch &&
@@ -912,18 +1048,24 @@ export async function verifyPostgresSnapshotInIsolatedPglite(
 async function runCli() {
   const modeArg =
     process.argv.find((a) => a.startsWith('--mode='))?.split('=')[1] || 'verify-latest';
+  const targetArg = (
+    process.argv.find((a) => a.startsWith('--target='))?.split('=')[1] || 'staging'
+  ) as PgBackupTarget;
+  // Validate target eagerly before attempting any operation
+  resolveBackupTargetConfig(targetArg);
 
   if (modeArg === 'backup-readonly') {
-    const result = await createPostgresSnapshot();
-    console.log(JSON.stringify({ status: 'SUCCESS', mode: modeArg, ...result }, null, 2));
+    const result = await createPostgresSnapshot({ target: targetArg });
+    console.log(JSON.stringify({ status: 'SUCCESS', mode: modeArg, target: targetArg, ...result }, null, 2));
   } else if (modeArg === 'backup-and-verify') {
-    const result = await createPostgresSnapshot();
+    const result = await createPostgresSnapshot({ target: targetArg });
     const verify = await verifyPostgresSnapshotInIsolatedPglite(result.filePath);
     console.log(
       JSON.stringify(
         {
           status: 'SUCCESS',
           mode: modeArg,
+          target: targetArg,
           metadata: result.metadata,
           isolatedRestoreVerification: verify,
         },
