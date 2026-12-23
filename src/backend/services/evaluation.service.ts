@@ -302,9 +302,20 @@ export class EvaluationService {
       }
 
       const allSubs = await txRepos.challenges.getSubmissionsByUserId(userId);
-      const totalPoints = allSubs
-        .filter((s) => s.status === 'ACCEPTED')
-        .reduce((a, c) => a + c.score, 0);
+      const bestScoreByChallenge = new Map<string, number>();
+      for (const s of allSubs) {
+        if (s.status !== 'ACCEPTED') continue;
+        const prev = bestScoreByChallenge.get(s.challengeId) ?? 0;
+        if (s.score > prev) {
+          bestScoreByChallenge.set(s.challengeId, s.score);
+        } else if (!bestScoreByChallenge.has(s.challengeId)) {
+          bestScoreByChallenge.set(s.challengeId, s.score);
+        }
+      }
+      let totalPoints = 0;
+      for (const score of bestScoreByChallenge.values()) {
+        totalPoints += score;
+      }
       if (totalPoints >= 100) {
         if (await txRepos.progress.unlockBadge(userId, 'XP_CENTURION')) {
           newlyUnlockedBadges.push('Centurion Kode (100+ XP)');

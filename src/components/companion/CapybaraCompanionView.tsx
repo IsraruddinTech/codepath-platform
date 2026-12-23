@@ -168,19 +168,31 @@ export function CapybaraCompanionView({
   // Handle Profile Update
   const handleSaveProfile = async (updates: {
     name: string;
+    skinId?: string;
     furColor?: string;
     defaultExpression?: string;
     animationPreference?: 'active' | 'minimal' | 'reduced' | 'none';
   }) => {
-    await companionCtx.updateProfile(updates);
-    showToast('Profil Rara berhasil diperbarui!');
+    const res = await companionCtx.updateProfile(updates);
+    if (!res.success) {
+      const errMessage = res.error || 'Gagal memperbarui profil teman belajarmu.';
+      showToast(errMessage, 'error');
+      throw new Error(errMessage);
+    }
+    const updatedName = res.profile?.name || updates.name || profile.name;
+    showToast(`Profil ${updatedName} berhasil diperbarui!`);
     await loadAllCompanionData();
   };
 
   // Handle Appearance Reset
   const handleResetAppearance = async () => {
-    await companionCtx.resetAppearance();
-    showToast('Tampilan Rara kembali ke setelan awal!');
+    const ok = await companionCtx.resetAppearance();
+    if (!ok) {
+      const errMessage = 'Gagal mereset tampilan ke setelan awal.';
+      showToast(errMessage, 'error');
+      throw new Error(errMessage);
+    }
+    showToast(`Tampilan ${profile.name} kembali ke setelan awal!`);
     await loadAllCompanionData();
   };
 
@@ -189,9 +201,10 @@ export function CapybaraCompanionView({
     const res = await companionCtx.buyAccessory(accessoryId);
     const succeeded = Boolean(res.success && res.item);
     if (succeeded && res.item) {
-      showToast(`Wah, Rara punya penampilan baru! Berhasil beli "${res.item.name}"!`);
+      showToast(`Wah, ${profile.name} punya penampilan baru! Berhasil beli "${res.item.name}"!`);
     } else {
       showToast(res.error || 'Gagal membeli aksesoris.', 'error');
+      throw new Error(res.error || 'Gagal membeli aksesoris.');
     }
     await loadAllCompanionData();
     return succeeded;
@@ -201,19 +214,31 @@ export function CapybaraCompanionView({
   const handleToggleEquip = async (item: AccessoryItem) => {
     const isCurrentlyEquipped = equippedItemIds.has(item.id);
     if (isCurrentlyEquipped) {
-      await companionCtx.unequipAccessory(item.slot);
-      showToast('Aksesoris sudah dilepas.');
+      const ok = await companionCtx.unequipAccessory(item.slot);
+      if (ok) {
+        showToast('Aksesoris sudah dilepas.');
+      } else {
+        showToast('Gagal melepas aksesoris.', 'error');
+      }
     } else {
-      await companionCtx.equipAccessory(item.id);
-      showToast('Wah, Rara punya penampilan baru!');
+      const ok = await companionCtx.equipAccessory(item.id);
+      if (ok) {
+        showToast(`Wah, ${profile.name} punya penampilan baru!`);
+      } else {
+        showToast('Gagal memasang aksesoris.', 'error');
+      }
     }
     await loadAllCompanionData();
   };
 
   // Handle Unequip All
   const handleUnequipAll = async () => {
-    await companionCtx.unequipAll();
-    showToast('Semua aksesoris dilepas. Tampil santai lagi deh!');
+    const ok = await companionCtx.unequipAll();
+    if (ok) {
+      showToast('Semua aksesoris dilepas. Tampil santai lagi deh!');
+    } else {
+      showToast('Gagal melepas aksesoris.', 'error');
+    }
     await loadAllCompanionData();
   };
 
@@ -245,8 +270,14 @@ export function CapybaraCompanionView({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-fade-in">
       {/* Toast Notification */}
       {toastMsg && (
-        <div className="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl bg-[#263B35] text-[#F7F1E5] dark:bg-[#20B8A6] dark:text-[#111827] text-xs font-bold shadow-xl flex items-center gap-2 animate-bounce">
-          <Check className="w-4 h-4" />
+        <div
+          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl text-xs font-bold shadow-xl flex items-center gap-2 ${
+            toastMsg.type === 'error'
+              ? 'bg-rose-600 text-white'
+              : 'bg-[#263B35] text-[#F7F1E5] dark:bg-[#20B8A6] dark:text-[#111827] animate-bounce'
+          }`}
+        >
+          {toastMsg.type === 'error' ? <Info className="w-4 h-4" /> : <Check className="w-4 h-4" />}
           <span>{toastMsg.text}</span>
         </div>
       )}
@@ -435,7 +466,7 @@ export function CapybaraCompanionView({
             {/* Quick Mood Selector Chips */}
             <div className="w-full z-10 pt-4 border-t border-[#D8B995]/30 dark:border-slate-800 space-y-2">
               <div className="text-[11px] uppercase font-mono font-bold tracking-wider text-[#605043] dark:text-slate-400">
-                Ekspresi Singkat Rara
+                Ekspresi Singkat {profile.name}
               </div>
               <div className="flex flex-wrap justify-center gap-2">
                 {[
@@ -443,13 +474,16 @@ export function CapybaraCompanionView({
                   { id: 'happy', label: 'Senang' },
                   { id: 'thinking', label: 'Berpikir' },
                   { id: 'coding', label: 'Coding' },
-                  { id: 'achievement', label: 'Prestasi' },
-                  { id: 'motivation', label: 'Semangat' },
+                  { id: 'reading', label: 'Membaca' },
                 ].map((m) => (
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => handleSaveProfile({ name: profile.name, defaultExpression: m.id })}
+                    onClick={() => {
+                      void handleSaveProfile({ name: profile.name, defaultExpression: m.id }).catch(
+                        () => {}
+                      );
+                    }}
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
                       profile.defaultExpression === m.id
                         ? 'bg-[#263B35] text-white dark:bg-[#20B8A6] dark:text-[#111827] shadow-xs'
@@ -508,7 +542,7 @@ export function CapybaraCompanionView({
               {progressStats?.stats.overallProgressPercentage !== undefined && (
                 <div className="space-y-1.5">
                   <div className="flex justify-between text-[11px] text-[#605043] dark:text-slate-400 font-mono">
-                    <span>Kemajuan Jalur JavaScript</span>
+                    <span>Kemajuan Belajar Keseluruhan</span>
                     <span>{progressStats.stats.overallProgressPercentage}%</span>
                   </div>
                   <ProgressBar

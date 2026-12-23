@@ -16,6 +16,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useOptionalCompanion } from '../../context/CompanionContext';
 import { CoinBalanceWidget } from '../companion/CoinBalanceWidget';
 import { CapybaraMascot } from '../common/CapybaraMascot';
 import { api } from '../../lib/api-client';
@@ -30,6 +31,7 @@ interface NavbarProps {
 
 export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
   const { user, logout } = useAuth();
+  const companionCtx = useOptionalCompanion();
   const {
     enabled: isRaraVoiceEnabled,
     isPlaying: isRaraVoicePlaying,
@@ -37,7 +39,7 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
   } = useRaraVoice();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
-  const [coinBalance, setCoinBalance] = useState<number>(50);
+  const [fallbackCoinBalance, setFallbackCoinBalance] = useState<number>(0);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -48,12 +50,20 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
     }
   };
 
-  // Fetch and sync coin balance
+  // Sync coin balance from CompanionContext or wallet endpoint, resetting cleanly on logout
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setFallbackCoinBalance(0);
+      return;
+    }
+    let active = true;
     const fetchBalance = () => {
       api.getCoinWallet()
-        .then((res) => setCoinBalance(res.wallet.balance))
+        .then((res) => {
+          if (active && typeof res.wallet?.balance === 'number') {
+            setFallbackCoinBalance(res.wallet.balance);
+          }
+        })
         .catch(() => {});
     };
     fetchBalance();
@@ -61,7 +71,7 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
     const handleCoinUpdate = (e: Event) => {
       const custom = e as CustomEvent<{ balance?: number }>;
       if (typeof custom.detail?.balance === 'number') {
-        setCoinBalance(custom.detail.balance);
+        setFallbackCoinBalance(custom.detail.balance);
       } else {
         fetchBalance();
       }
@@ -69,9 +79,16 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
 
     window.addEventListener('codepath:coins-updated', handleCoinUpdate);
     return () => {
+      active = false;
       window.removeEventListener('codepath:coins-updated', handleCoinUpdate);
     };
-  }, [user, currentView]);
+  }, [user?.id, currentView]);
+
+  const coinBalance =
+    typeof companionCtx?.wallet?.balance === 'number'
+      ? companionCtx.wallet.balance
+      : fallbackCoinBalance;
+  const companionName = companionCtx?.profile?.name || 'Rara';
 
   // Click outside and escape key handling for user dropdown and mobile drawer
   useEffect(() => {
@@ -358,7 +375,7 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
                       >
                         <div className="flex items-center gap-2.5">
                           <Heart className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                          <span>Teman Belajar Rara</span>
+                          <span>Teman Belajar {companionName}</span>
                         </div>
                         <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono">
                           Toko
@@ -572,7 +589,7 @@ export function Navbar({ currentView, onNavigate, onOpenAuth }: NavbarProps) {
             >
               <div className="flex items-center gap-2.5">
                 <Heart className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Teman Belajar Rara &amp; Toko</span>
+                <span>Teman Belajar {companionName} &amp; Toko</span>
               </div>
               {user && (
                 <span className="font-mono text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-md">

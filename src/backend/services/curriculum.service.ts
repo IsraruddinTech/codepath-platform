@@ -133,36 +133,156 @@ export class CurriculumService {
     const parentModule = await repos.curriculum.getModuleById(lesson.moduleId);
     let prevLesson: { id: string; title: string } | null = null;
     let nextLesson: { id: string; title: string } | null = null;
+    let learningPathSlug: string | null = null;
+    let moduleQuiz: {
+      moduleId: string;
+      hasQuiz: boolean;
+      passed: boolean;
+      bestScorePercentage: number | null;
+    } | null = null;
 
     if (parentModule) {
-      const siblingLessons = await repos.curriculum.getLessonsByModuleId(parentModule.id, !isAdmin);
-      const currentIndex = siblingLessons.findIndex((l) => l.id === lesson.id);
+      const [pathModules, allPaths, moduleQuestions] = await Promise.all([
+        repos.curriculum.getModulesByPathId(parentModule.learningPathId, !isAdmin),
+        repos.curriculum.getLearningPaths(!isAdmin),
+        repos.challenges.getQuestionsByModuleId(parentModule.id, !isAdmin),
+      ]);
+
+      const parentPath = allPaths.find((p) => p.id === parentModule.learningPathId);
+      learningPathSlug = parentPath?.slug ?? null;
+
+      const sortedModules = [...pathModules].sort((a, b) => a.orderIndex - b.orderIndex);
+      const pathModuleIds = sortedModules.map((m) => m.id);
+      const allPathLessons = await repos.curriculum.getLessonsByModuleIds(pathModuleIds, !isAdmin);
+
+      const lessonsByMod = new Map<string, Lesson[]>();
+      for (const item of allPathLessons) {
+        const list = lessonsByMod.get(item.moduleId);
+        if (list) list.push(item);
+        else lessonsByMod.set(item.moduleId, [item]);
+      }
+
+      const orderedPathLessons: Lesson[] = [];
+      for (const mod of sortedModules) {
+        const modLessons = (lessonsByMod.get(mod.id) ?? []).sort(
+          (a, b) => a.orderIndex - b.orderIndex
+        );
+        orderedPathLessons.push(...modLessons);
+      }
+
+      const currentIndex = orderedPathLessons.findIndex((l) => l.id === lesson.id);
       if (currentIndex > 0) {
         prevLesson = {
-          id: siblingLessons[currentIndex - 1].id,
-          title: siblingLessons[currentIndex - 1].title,
+          id: orderedPathLessons[currentIndex - 1].id,
+          title: orderedPathLessons[currentIndex - 1].title,
         };
       }
-      if (currentIndex >= 0 && currentIndex < siblingLessons.length - 1) {
+      if (currentIndex >= 0 && currentIndex < orderedPathLessons.length - 1) {
         nextLesson = {
-          id: siblingLessons[currentIndex + 1].id,
-          title: siblingLessons[currentIndex + 1].title,
+          id: orderedPathLessons[currentIndex + 1].id,
+          title: orderedPathLessons[currentIndex + 1].title,
+        };
+      }
+
+      if (moduleQuestions.length > 0) {
+        let passed = false;
+        let bestScorePercentage: number | null = null;
+        if (user) {
+          const attempts = await repos.challenges.getQuizAttemptsByUserId(user.id);
+          const modAttempts = attempts.filter((a) => a.moduleId === parentModule.id);
+          for (const attempt of modAttempts) {
+            if (attempt.passed) passed = true;
+            if (
+              bestScorePercentage === null ||
+              attempt.scorePercentage > bestScorePercentage
+            ) {
+              bestScorePercentage = attempt.scorePercentage;
+            }
+          }
+        }
+        moduleQuiz = {
+          moduleId: parentModule.id,
+          hasQuiz: true,
+          passed,
+          bestScorePercentage,
         };
       }
     }
 
     let progress: any = null;
+    const challengeSubmissions: Record<
+      string,
+      {
+        id: string;
+        challengeId: string;
+        answer: string;
+        status: 'ACCEPTED' | 'INCORRECT' | 'ERROR';
+        score: number;
+        feedback: string;
+        explanation?: string;
+        submittedAt: string;
+      }
+    > = {};
+
     if (user) {
       progress = (await repos.progress.getLessonProgress(user.id, lesson.id)) || {
         status: 'NOT_STARTED',
       };
+
+      if (challenges.length > 0) {
+        const challengeIdSet = new Set(challenges.map((c) => c.id));
+        const userSubmissions = await repos.challenges.getSubmissionsByUserId(user.id);
+
+        // Prefer the latest ACCEPTED submission per challenge; fallback to latest attempt
+        const bestByChallenge = new Map<string, (typeof userSubmissions)[number]>();
+        for (const sub of userSubmissions) {
+          if (!challengeIdSet.has(sub.challengeId)) continue;
+          const existing = bestByChallenge.get(sub.challengeId);
+          if (!existing) {
+            bestByChallenge.set(sub.challengeId, sub);
+            continue;
+          }
+          if (existing.status === 'ACCEPTED' && sub.status !== 'ACCEPTED') {
+            continue;
+          }
+          if (sub.status === 'ACCEPTED' && existing.status !== 'ACCEPTED') {
+            bestByChallenge.set(sub.challengeId, sub);
+            continue;
+          }
+          if (new Date(sub.submittedAt).getTime() >= new Date(existing.submittedAt).getTime()) {
+            bestByChallenge.set(sub.challengeId, sub);
+          }
+        }
+
+        for (const [challengeId, sub] of bestByChallenge.entries()) {
+          let explanation: string | undefined;
+          // Strictly only return concept explanation after user has solved the challenge; never leak correctAnswer
+          if (sub.status === 'ACCEPTED') {
+            const ansDoc = await repos.challenges.getChallengeAnswerForEvaluation(challengeId);
+            explanation = ansDoc?.explanation;
+          }
+          challengeSubmissions[challengeId] = {
+            id: sub.id,
+            challengeId: sub.challengeId,
+            answer: sub.answer,
+            status: sub.status,
+            score: sub.score,
+            feedback: sub.feedback,
+            ...(explanation ? { explanation } : {}),
+            submittedAt: sub.submittedAt,
+          };
+        }
+      }
     }
 
     return {
       lesson,
       module: parentModule,
+      learningPathSlug,
       blocks,
       challenges,
+      challengeSubmissions,
+      moduleQuiz,
       prevLesson,
       nextLesson,
       progress,
@@ -240,40 +360,147 @@ export class CurriculumService {
 
   async getStudentProgressDashboard(userId: string) {
     const repos = this.getRepos();
-    const progresses = await repos.progress.getUserAllProgress(userId);
-    const submissions = await repos.challenges.getSubmissionsByUserId(userId);
+    const [progresses, submissions, allPaths, allModules, allLessons] = await Promise.all([
+      repos.progress.getUserAllProgress(userId),
+      repos.challenges.getSubmissionsByUserId(userId),
+      repos.curriculum.getLearningPaths(true),
+      repos.curriculum.getAllModules(true),
+      repos.curriculum.getAllLessons(),
+    ]);
 
-    const completedLessons = progresses.filter((p) => p.status === 'COMPLETED');
-    const publishedLessons = (await repos.curriculum.getAllLessons()).filter(
-      (l) => l.status === 'PUBLISHED'
+    const publishedLessons = allLessons.filter((l) => l.status === 'PUBLISHED');
+    const publishedLessonById = new Map(publishedLessons.map((l) => [l.id, l]));
+
+    // Build canonically ordered list of published lessons (path -> module -> lesson)
+    const sortedPaths = [...allPaths].sort((a, b) => a.orderIndex - b.orderIndex);
+    const modulesByPath = new Map<string, Module[]>();
+    for (const mod of allModules) {
+      const list = modulesByPath.get(mod.learningPathId);
+      if (list) list.push(mod);
+      else modulesByPath.set(mod.learningPathId, [mod]);
+    }
+    const lessonsByMod = new Map<string, Lesson[]>();
+    for (const les of publishedLessons) {
+      const list = lessonsByMod.get(les.moduleId);
+      if (list) list.push(les);
+      else lessonsByMod.set(les.moduleId, [les]);
+    }
+
+    const orderedPublishedLessons: Lesson[] = [];
+    const lessonPathIdMap = new Map<string, string>();
+    for (const p of sortedPaths) {
+      const mods = (modulesByPath.get(p.id) ?? []).sort((a, b) => a.orderIndex - b.orderIndex);
+      for (const m of mods) {
+        const modLessons = (lessonsByMod.get(m.id) ?? []).sort(
+          (a, b) => a.orderIndex - b.orderIndex
+        );
+        for (const les of modLessons) {
+          orderedPublishedLessons.push(les);
+          lessonPathIdMap.set(les.id, p.id);
+        }
+      }
+    }
+    // Include any remaining published lessons whose path/module order wasn't traversed
+    const seenLessonIds = new Set(orderedPublishedLessons.map((l) => l.id));
+    for (const les of publishedLessons) {
+      if (!seenLessonIds.has(les.id)) {
+        orderedPublishedLessons.push(les);
+      }
+    }
+
+    const completedLessonIds = new Set(
+      progresses
+        .filter((p) => p.status === 'COMPLETED' && publishedLessonById.has(p.lessonId))
+        .map((p) => p.lessonId)
     );
 
-    const totalPoints = submissions
-      .filter((s) => s.status === 'ACCEPTED')
-      .reduce((acc, curr) => acc + curr.score, 0);
+    // Deduplicate ACCEPTED submissions by challengeId (max score per unique challenge) to prevent XP inflation on retries
+    const bestScoreByChallenge = new Map<string, number>();
+    for (const sub of submissions) {
+      if (sub.status !== 'ACCEPTED') continue;
+      const prev = bestScoreByChallenge.get(sub.challengeId) ?? 0;
+      if (sub.score > prev) {
+        bestScoreByChallenge.set(sub.challengeId, sub.score);
+      } else if (!bestScoreByChallenge.has(sub.challengeId)) {
+        bestScoreByChallenge.set(sub.challengeId, sub.score);
+      }
+    }
+    let totalPoints = 0;
+    for (const score of bestScoreByChallenge.values()) {
+      totalPoints += score;
+    }
 
-    let lastLesson: any = null;
+    // Smart next-step resolution for lastLesson so "Lanjutkan Materi" never loops on an already-completed lesson
+    let lastLesson: Lesson | null = null;
     if (progresses.length > 0) {
       const sortedProg = [...progresses].sort(
         (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
       );
-      lastLesson = (await repos.curriculum.getLessonById(sortedProg[0].lessonId)) || null;
+
+      // 1. Most recently updated IN_PROGRESS published lesson
+      const latestInProgress = sortedProg.find(
+        (p) => p.status === 'IN_PROGRESS' && publishedLessonById.has(p.lessonId)
+      );
+      if (latestInProgress) {
+        lastLesson = publishedLessonById.get(latestInProgress.lessonId) || null;
+      }
+
+      // 2. Otherwise advance to the next incomplete lesson after the most recently completed lesson
+      if (!lastLesson) {
+        const latestCompleted = sortedProg.find(
+          (p) => p.status === 'COMPLETED' && publishedLessonById.has(p.lessonId)
+        );
+        if (latestCompleted) {
+          const completedPathId = lessonPathIdMap.get(latestCompleted.lessonId);
+          const completedIdx = orderedPublishedLessons.findIndex(
+            (l) => l.id === latestCompleted.lessonId
+          );
+
+          // Try next incomplete lesson in the same learning path first
+          if (completedIdx >= 0 && completedPathId) {
+            lastLesson =
+              orderedPublishedLessons
+                .slice(completedIdx + 1)
+                .find(
+                  (l) =>
+                    lessonPathIdMap.get(l.id) === completedPathId &&
+                    !completedLessonIds.has(l.id)
+                ) ||
+              orderedPublishedLessons.find(
+                (l) =>
+                  lessonPathIdMap.get(l.id) === completedPathId &&
+                  !completedLessonIds.has(l.id)
+              ) ||
+              null;
+          }
+
+          // Else pick first incomplete published lesson across all paths
+          if (!lastLesson) {
+            lastLesson =
+              orderedPublishedLessons.find((l) => !completedLessonIds.has(l.id)) ||
+              publishedLessonById.get(latestCompleted.lessonId) ||
+              null;
+          }
+        }
+      }
     }
 
-    if (!lastLesson && publishedLessons.length > 0) {
-      lastLesson = publishedLessons[0];
+    if (!lastLesson && orderedPublishedLessons.length > 0) {
+      lastLesson =
+        orderedPublishedLessons.find((l) => !completedLessonIds.has(l.id)) ||
+        orderedPublishedLessons[0];
     }
 
     return {
       progresses,
       stats: {
-        completedLessonsCount: completedLessons.length,
+        completedLessonsCount: completedLessonIds.size,
         totalPublishedLessons: publishedLessons.length,
         totalPoints,
-        completedChallengesCount: submissions.filter((s) => s.status === 'ACCEPTED').length,
+        completedChallengesCount: bestScoreByChallenge.size,
         overallProgressPercentage:
           publishedLessons.length > 0
-            ? Math.round((completedLessons.length / publishedLessons.length) * 100)
+            ? Math.round((completedLessonIds.size / publishedLessons.length) * 100)
             : 0,
       },
       lastLesson,
@@ -306,9 +533,44 @@ export class CurriculumService {
       options: optionsByChallengeId.get(q.id) ?? [],
     }));
 
+    let previousAttempt: Awaited<
+      ReturnType<RepositoryBundle['challenges']['getQuizAttemptsByUserId']>
+    >[number] | null = null;
+    let hasPassed = false;
+    let bestScorePercentage: number | null = null;
+
+    if (user) {
+      const attempts = await repos.challenges.getQuizAttemptsByUserId(user.id);
+      const modAttempts = attempts
+        .filter((a) => a.moduleId === mod.id)
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+      if (modAttempts.length > 0) {
+        const passedAttempts = modAttempts.filter((a) => a.passed);
+        if (passedAttempts.length > 0) {
+          hasPassed = true;
+          previousAttempt = passedAttempts.reduce((best, curr) =>
+            curr.scorePercentage > best.scorePercentage ? curr : best
+          );
+          bestScorePercentage = previousAttempt.scorePercentage;
+        } else {
+          previousAttempt = modAttempts[0];
+          bestScorePercentage = modAttempts.reduce(
+            (best, curr) => Math.max(best, curr.scorePercentage),
+            0
+          );
+        }
+      }
+    }
+
     return {
       module: mod,
       questions,
+      hasPassed,
+      bestScorePercentage,
+      previousAttempt,
     };
   }
 

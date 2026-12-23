@@ -278,7 +278,7 @@ function AppContent() {
         {currentView === 'quiz' && (
           <ModuleQuizView
             moduleId={activeQuizModuleId}
-            onBackToCourse={() => navigate('learning-paths')}
+            onBackToCourse={() => navigate('learning-paths', activePathSlug)}
             onNavigateLesson={handleOpenLesson}
           />
         )}
@@ -287,7 +287,8 @@ function AppContent() {
           <LessonView
             lessonId={activeLessonId}
             onNavigateLesson={handleOpenLesson}
-            onBackToCourse={() => navigate('learning-paths')}
+            onOpenQuiz={handleOpenQuiz}
+            onBackToCourse={(slug) => navigate('learning-paths', slug || activePathSlug)}
           />
         )}
 

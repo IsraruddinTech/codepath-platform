@@ -15,7 +15,7 @@ import {
   Coffee,
   Coins,
 } from 'lucide-react';
-import { Module, Challenge } from '../../types';
+import { Module, Challenge, QuizAttempt } from '../../types';
 import { api } from '../../lib/api-client';
 import { CodeBlock } from '../common/CodeBlock';
 import { Badge, ProgressBar } from '../common/Badge';
@@ -37,6 +37,11 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [awardedCoins, setAwardedCoins] = useState<number | null>(null);
+  const [priorPassedInfo, setPriorPassedInfo] = useState<{
+    hasPassed: boolean;
+    bestScorePercentage: number | null;
+    previousAttempt: QuizAttempt | null;
+  }>({ hasPassed: false, bestScorePercentage: null, previousAttempt: null });
   const [quizResult, setQuizResult] = useState<{
     passed: boolean;
     passingScore: number;
@@ -57,25 +62,36 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     const fetchQuiz = async () => {
       setLoading(true);
       try {
         const res = await api.getModuleQuiz(moduleId);
+        if (!active) return;
         setModuleData(res.module);
         setQuestions(res.questions);
         setCurrentIndex(0);
         setAnswers({});
         setQuizResult(null);
+        setPriorPassedInfo({
+          hasPassed: Boolean(res.hasPassed),
+          bestScorePercentage: res.bestScorePercentage ?? null,
+          previousAttempt: res.previousAttempt ?? null,
+        });
         setErrorMessage(null);
       } catch (err: any) {
+        if (!active) return;
         setErrorMessage(err.message || 'Gagal memuat kuis modul.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchQuiz();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    return () => {
+      active = false;
+    };
   }, [moduleId]);
 
   if (loading) {
@@ -144,6 +160,7 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
   };
 
   const executeSubmit = async () => {
+    if (isSubmitting) return;
     setShowConfirmIncomplete(false);
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -151,12 +168,17 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
       const res = await api.submitModuleQuiz(moduleId, answers);
       setQuizResult(res);
 
+      if (res.passed) {
+        setPriorPassedInfo((prev) => ({
+          hasPassed: true,
+          bestScorePercentage: Math.max(prev.bestScorePercentage ?? 0, res.scorePercentage),
+          previousAttempt: res.attempt,
+        }));
+      }
+
       const bonus = res.coinsAwarded?.amount || (res as any).moduleBonusCoins;
       if (bonus && bonus > 0) {
         setAwardedCoins(bonus);
-        window.dispatchEvent(
-          new CustomEvent('codepath:coins-updated', { detail: { delta: bonus } })
-        );
       }
 
       if (res.passed) {
@@ -175,6 +197,27 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleViewPreviousPassedResult = () => {
+    const prev = priorPassedInfo.previousAttempt;
+    if (!prev || !moduleData) return;
+    setQuizResult({
+      passed: prev.passed,
+      passingScore: moduleData.passingScore ?? 70,
+      scorePercentage: prev.scorePercentage,
+      correctCount: prev.correctAnswersCount,
+      totalCount: prev.totalQuestions,
+      results: (prev.answers || []).map((a) => ({
+        challengeId: a.challengeId,
+        title: a.title || questions.find((q) => q.id === a.challengeId)?.title || 'Soal Kuis',
+        studentAnswer: a.studentAnswer,
+        isCorrect: a.isCorrect,
+        feedback: a.feedback,
+        explanation: a.explanation,
+      })),
+      newlyUnlockedBadges: [],
+    });
   };
 
   const handleFinishAttempt = () => {
@@ -346,6 +389,26 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
       ) : (
         /* ACTIVE MULTI-QUESTION QUIZ RUNNER */
         <div className="bg-white dark:bg-slate-900 border border-[#D8B995]/50 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6">
+          {priorPassedInfo.hasPassed && (
+            <div className="p-4 rounded-2xl bg-[#78977A]/15 border border-[#78977A]/40 text-[#263B35] dark:text-emerald-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 font-semibold">
+                <CheckCircle2 className="w-4 h-4 text-[#547356] dark:text-emerald-400 shrink-0" />
+                <span>
+                  Kamu sudah lulus kuis modul ini (Skor terbaik: {priorPassedInfo.bestScorePercentage ?? 100}%). Kamu tetap bisa mengulang untuk latihan tanpa kehilangan status kelulusan.
+                </span>
+              </div>
+              {priorPassedInfo.previousAttempt && (
+                <button
+                  type="button"
+                  onClick={handleViewPreviousPassedResult}
+                  className="shrink-0 px-3 py-1.5 rounded-xl bg-[#263B35] hover:bg-[#1A2824] text-[#F7F1E5] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-xs font-bold transition"
+                >
+                  Lihat Hasil Terakhir
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Header Module Title & Progress */}
           <div>
             <div className="flex items-center justify-between gap-4 mb-2">

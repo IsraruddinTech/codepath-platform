@@ -19,7 +19,7 @@ interface EditProfileModalProps {
   inventory: AccessoryItem[];
   onSave: (updates: {
     name: string;
-    furColor?: string;
+    skinId?: string;
     defaultExpression?: string;
     animationPreference?: 'active' | 'minimal' | 'reduced';
   }) => Promise<void>;
@@ -35,14 +35,20 @@ const FUR_SKIN_OPTIONS = [
   { id: 'acc-skin-4', name: 'Creamy Albino', color: '#F4ECE1', assetRef: 'skin_albino', price: 160 },
 ];
 
+const VALID_PG_MOODS: readonly CapybaraExpression[] = [
+  'idle',
+  'happy',
+  'thinking',
+  'coding',
+  'reading',
+];
+
 const MOOD_OPTIONS: { id: CapybaraExpression; label: string; desc: string }[] = [
   { id: 'idle', label: 'Santai', desc: 'Tenang dan siap menemani' },
   { id: 'happy', label: 'Senang', desc: 'Ceria menyambut tantangan baru' },
   { id: 'thinking', label: 'Berpikir', desc: 'Fokus menganalisis logika' },
   { id: 'coding', label: 'Semangat Coding', desc: 'Siap ngetik baris kode' },
-  { id: 'achievement', label: 'Bangga Prestasi', desc: 'Memegang trofi keberhasilan' },
-  { id: 'motivation', label: 'Motivasi Jempol', desc: 'Memberikan dorongan positif' },
-  { id: 'confused', label: 'Penuh Rasa Ingin Tahu', desc: 'Meneliti error sampai tuntas' },
+  { id: 'reading', label: 'Membaca', desc: 'Menyimak materi dengan teliti' },
 ];
 
 export function EditProfileModal({
@@ -58,16 +64,19 @@ export function EditProfileModal({
     profile.appearanceSettings?.skinId ||
     (profile.appearanceSettings as any)?.color ||
     'default';
-  const getInitialMood = () =>
-    ((profile as any).defaultExpression as CapybaraExpression) ||
-    ((profile as any).defaultMood as CapybaraExpression) ||
-    'idle';
+  const getInitialMood = (): CapybaraExpression => {
+    const raw =
+      ((profile as any).defaultExpression as CapybaraExpression) ||
+      ((profile as any).defaultMood as CapybaraExpression) ||
+      'idle';
+    return VALID_PG_MOODS.includes(raw) ? raw : 'idle';
+  };
   const getInitialAnim = () =>
     (profile as any).animationPreference ||
     (profile as any).animationSetting ||
     'active';
 
-  const [name, setName] = useState(profile.name || 'Capy');
+  const [name, setName] = useState(profile.name || 'Rara');
   const [selectedSkin, setSelectedSkin] = useState<string>(getInitialSkin());
   const [selectedMood, setSelectedMood] = useState<CapybaraExpression>(getInitialMood());
   const [animationSetting, setAnimationSetting] = useState<'active' | 'minimal' | 'reduced'>(
@@ -81,7 +90,7 @@ export function EditProfileModal({
 
   useEffect(() => {
     if (isOpen) {
-      setName(profile.name || 'Capy');
+      setName(profile.name || 'Rara');
       setSelectedSkin(getInitialSkin());
       setSelectedMood(getInitialMood());
       setAnimationSetting(getInitialAnim() === 'none' ? 'reduced' : getInitialAnim());
@@ -104,11 +113,15 @@ export function EditProfileModal({
     e.preventDefault();
     const cleanName = name.trim();
     if (!cleanName) {
-      setErrorMsg('Nama Rara tidak boleh kosong.');
+      setErrorMsg('Nama panggilan tidak boleh kosong.');
+      return;
+    }
+    if (cleanName.length < 2) {
+      setErrorMsg('Nama panggilan minimal 2 karakter.');
       return;
     }
     if (cleanName.length > 25) {
-      setErrorMsg('Nama Rara maksimal 25 karakter.');
+      setErrorMsg('Nama panggilan maksimal 25 karakter.');
       return;
     }
     if (!/^[a-zA-Z0-9\s\-_'’.]+$/.test(cleanName)) {
@@ -116,18 +129,22 @@ export function EditProfileModal({
       return;
     }
 
+    const safeMood: CapybaraExpression = VALID_PG_MOODS.includes(selectedMood)
+      ? selectedMood
+      : 'idle';
+
     setSaving(true);
     setErrorMsg(null);
     try {
       await onSave({
         name: cleanName,
-        furColor: selectedSkin,
-        defaultExpression: selectedMood,
+        skinId: selectedSkin,
+        defaultExpression: safeMood,
         animationPreference: animationSetting,
       });
       onClose();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Gagal menyimpan profil Rara.');
+      setErrorMsg(err?.message || 'Gagal menyimpan profil teman belajarmu.');
     } finally {
       setSaving(false);
     }
@@ -135,16 +152,15 @@ export function EditProfileModal({
 
   const handleConfirmReset = async () => {
     setResetting(true);
+    setErrorMsg(null);
     try {
       await onResetAppearance();
-      setName('Capy Santai');
       setSelectedSkin('default');
       setSelectedMood('idle');
-      setAnimationSetting('active');
       setShowResetConfirm(false);
       onClose();
     } catch (err: any) {
-      setErrorMsg('Gagal mereset penampilan.');
+      setErrorMsg(err?.message || 'Gagal mereset penampilan.');
     } finally {
       setResetting(false);
     }
@@ -379,7 +395,7 @@ export function EditProfileModal({
                   Kembalikan tampilan ke setelan awal?
                 </p>
                 <p className="text-[11px] text-amber-800 dark:text-amber-300/80">
-                  Nama, warna bulu, dan pakaian akan kembali ke setelan awal. Tenang, koin dan aksesoris yang kamu punya tetap aman di lemari!
+                  Warna bulu, ekspresi default, dan aksesoris yang sedang dipakai akan kembali ke setelan awal. Nama panggilan, koin, dan aksesoris yang kamu punya tetap aman!
                 </p>
                 <div className="flex gap-2">
                   <button

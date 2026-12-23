@@ -1,19 +1,38 @@
 import React, { useState, useEffect } from 'react';
 import { User as UserIcon, Mail, Shield, Calendar, Award, Zap, BookOpen, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useOptionalCompanion } from '../../context/CompanionContext';
 import { api } from '../../lib/api-client';
 import { Badge } from '../common/Badge';
 import { CapybaraMascot } from '../common/CapybaraMascot';
 
 export function ProfileView({ onNavigate }: { onNavigate: (view: string) => void }) {
   const { user, logout } = useAuth();
+  const companionCtx = useOptionalCompanion();
+  const companionName = companionCtx?.profile?.name || 'Rara';
   const [stats, setStats] = useState<any>(null);
 
   useEffect(() => {
-    if (user) {
-      api.getMyProgress().then((res) => setStats(res.stats)).catch(() => {});
+    if (!user) {
+      setStats(null);
+      return;
     }
-  }, [user]);
+    let active = true;
+    const loadStats = () => {
+      api
+        .getMyProgress()
+        .then((res) => {
+          if (active) setStats(res.stats);
+        })
+        .catch(() => {});
+    };
+    loadStats();
+    window.addEventListener('codepath:progress-updated', loadStats);
+    return () => {
+      active = false;
+      window.removeEventListener('codepath:progress-updated', loadStats);
+    };
+  }, [user?.id]);
 
   const handleLogout = async () => {
     try {
@@ -116,7 +135,7 @@ export function ProfileView({ onNavigate }: { onNavigate: (view: string) => void
             <CapybaraMascot
               mood="achievement"
               size="md"
-              speechBubble="Rara bangga melihat progres belajarmu!"
+              speechBubble={`${companionName} bangga melihat progres belajarmu!`}
               bubblePosition="top"
             />
             <div className="space-y-1">
@@ -124,7 +143,7 @@ export function ProfileView({ onNavigate }: { onNavigate: (view: string) => void
                 Catatan Prestasi Meja Belajar
               </div>
               <p className="text-xs text-[#263B35] dark:text-slate-200 leading-relaxed max-w-md">
-                Setiap materi dan tantangan yang diselesaikan menumbuhkan bibit pemahaman kodingmu bersama Rara.
+                Setiap materi dan tantangan yang diselesaikan menumbuhkan bibit pemahaman kodingmu bersama {companionName}.
               </p>
             </div>
           </div>

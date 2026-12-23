@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,22 +18,39 @@ import { Lesson, LessonBlock, Challenge, Module, LessonProgress } from '../../ty
 import { api } from '../../lib/api-client';
 import { CodeBlock } from '../common/CodeBlock';
 import { Badge } from '../common/Badge';
-import { ChallengeRunner } from '../challenges/ChallengeRunner';
+import { ChallengeRunner, type HydratedChallengeSubmission } from '../challenges/ChallengeRunner';
 import { CapybaraMascot } from '../common/CapybaraMascot';
 import { playRaraVoice } from '../../lib/rara-voice';
+import { useOptionalCompanion } from '../../context/CompanionContext';
 
 interface LessonViewProps {
   lessonId: string;
   onNavigateLesson: (id: string) => void;
-  onBackToCourse: () => void;
+  onBackToCourse: (learningPathSlug?: string | null) => void;
+  onOpenQuiz?: (moduleId: string) => void;
 }
 
-export function LessonView({ lessonId, onNavigateLesson, onBackToCourse }: LessonViewProps) {
+export function LessonView({
+  lessonId,
+  onNavigateLesson,
+  onBackToCourse,
+  onOpenQuiz,
+}: LessonViewProps) {
+  const companionCtx = useOptionalCompanion();
+  const companionName = companionCtx?.profile?.name || 'Rara';
   const [data, setData] = useState<{
     lesson: Lesson;
     module?: Module;
+    learningPathSlug?: string | null;
     blocks: LessonBlock[];
     challenges: Challenge[];
+    challengeSubmissions?: Record<string, HydratedChallengeSubmission>;
+    moduleQuiz?: {
+      moduleId: string;
+      hasQuiz: boolean;
+      passed: boolean;
+      bestScorePercentage: number | null;
+    } | null;
     prevLesson: { id: string; title: string } | null;
     nextLesson: { id: string; title: string } | null;
     progress: LessonProgress | null;
@@ -43,21 +60,36 @@ export function LessonView({ lessonId, onNavigateLesson, onBackToCourse }: Lesso
   const [error, setError] = useState<string | null>(null);
   const [markingComplete, setMarkingComplete] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const reqSeqRef = useRef(0);
 
   const fetchLesson = async () => {
+    const reqId = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const res = await api.getLesson(lessonId);
+      if (reqSeqRef.current !== reqId) return;
       setData(res);
-      // Mark as IN_PROGRESS if currently NOT_STARTED
+
+      // Mark as IN_PROGRESS if currently NOT_STARTED (non-fatal background sync so a transient error never hides the lesson)
       if (res.progress?.status === 'NOT_STARTED') {
-        await api.updateLessonProgress(lessonId, 'IN_PROGRESS');
+        api
+          .updateLessonProgress(lessonId, 'IN_PROGRESS')
+          .then((progRes) => {
+            if (reqSeqRef.current !== reqId) return;
+            if (progRes?.progress) {
+              setData((prev) => (prev ? { ...prev, progress: progRes.progress } : prev));
+            }
+          })
+          .catch(() => {});
       }
     } catch (err: any) {
+      if (reqSeqRef.current !== reqId) return;
       setError(err.message || 'Gagal memuat materi');
     } finally {
-      setLoading(false);
+      if (reqSeqRef.current === reqId) {
+        setLoading(false);
+      }
     }
   };
 
@@ -66,16 +98,77 @@ export function LessonView({ lessonId, onNavigateLesson, onBackToCourse }: Lesso
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [lessonId]);
 
+  const handleChallengeCompleted = (payload: {
+    challengeId: string;
+    answer: string;
+    evaluation: {
+      status: 'ACCEPTED' | 'INCORRECT' | 'ERROR';
+      score: number;
+      feedback: string;
+      explanation?: string;
+    };
+    submissionId?: string;
+    submittedAt?: string;
+    lessonCompleted: boolean;
+  }) => {
+    // Update submissions & progress in-place without unmounting ChallengeRunner or showing a loading spinner
+    setData((prev) => {
+      if (!prev) return prev;
+      const nextSubmissions: Record<string, HydratedChallengeSubmission> = {
+        ...(prev.challengeSubmissions || {}),
+        [payload.challengeId]: {
+          id: payload.submissionId || `sub-${payload.challengeId}`,
+          challengeId: payload.challengeId,
+          answer: payload.answer,
+          status: payload.evaluation.status,
+          score: payload.evaluation.score,
+          feedback: payload.evaluation.feedback,
+          explanation: payload.evaluation.explanation,
+          submittedAt: payload.submittedAt || new Date().toISOString(),
+        },
+      };
+
+      const nextProgress: LessonProgress | null = payload.lessonCompleted
+        ? {
+            id: prev.progress?.id || `prog-${prev.lesson.id}`,
+            userId: prev.progress?.userId || '',
+            lessonId: prev.lesson.id,
+            status: 'COMPLETED',
+            completedAt: prev.progress?.completedAt || new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          }
+        : prev.progress?.status === 'NOT_STARTED'
+        ? {
+            id: prev.progress?.id || `prog-${prev.lesson.id}`,
+            userId: prev.progress?.userId || '',
+            lessonId: prev.lesson.id,
+            status: 'IN_PROGRESS',
+            updatedAt: new Date().toISOString(),
+          }
+        : prev.progress;
+
+      return {
+        ...prev,
+        challengeSubmissions: nextSubmissions,
+        progress: nextProgress,
+      };
+    });
+
+    if (payload.lessonCompleted) {
+      setActionFeedback({
+        type: 'success',
+        message: 'Semua latihan di materi ini selesai! Status materi otomatis ditandai Selesai.',
+      });
+      setTimeout(() => setActionFeedback(null), 4000);
+    }
+  };
+
   const handleMarkComplete = async () => {
+    if (markingComplete) return;
     setMarkingComplete(true);
     try {
       const res = await api.updateLessonProgress(lessonId, 'COMPLETED');
-      if (data) {
-        setData({
-          ...data,
-          progress: res.progress,
-        });
-      }
+      setData((prev) => (prev ? { ...prev, progress: res.progress } : prev));
       playRaraVoice('celebrate');
       setActionFeedback({ type: 'success', message: 'Materi berhasil ditandai selesai!' });
       setTimeout(() => setActionFeedback(null), 3500);
@@ -121,7 +214,7 @@ export function LessonView({ lessonId, onNavigateLesson, onBackToCourse }: Lesso
         <p className="text-xs sm:text-sm text-[#605043] dark:text-slate-400">{error || 'Data materi pembelajaran tidak tersedia atau telah dipindahkan.'}</p>
         <button
           type="button"
-          onClick={onBackToCourse}
+          onClick={() => onBackToCourse(null)}
           className="px-5 py-2.5 bg-[#263B35] hover:bg-[#1A2824] text-[#F7F1E5] dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold rounded-xl transition"
         >
           Kembali ke Daftar Jalur Belajar
@@ -130,7 +223,18 @@ export function LessonView({ lessonId, onNavigateLesson, onBackToCourse }: Lesso
     );
   }
 
-  const { lesson, module: parentModule, blocks, challenges, prevLesson, nextLesson, progress } = data;
+  const {
+    lesson,
+    module: parentModule,
+    learningPathSlug,
+    blocks,
+    challenges,
+    challengeSubmissions,
+    moduleQuiz,
+    prevLesson,
+    nextLesson,
+    progress,
+  } = data;
   const isCompleted = progress?.status === 'COMPLETED';
 
   return (
@@ -139,7 +243,7 @@ export function LessonView({ lessonId, onNavigateLesson, onBackToCourse }: Lesso
       <nav className="flex items-center gap-1.5 text-xs text-[#605043] dark:text-slate-400 mb-6 flex-wrap font-mono">
         <button
           type="button"
-          onClick={onBackToCourse}
+          onClick={() => onBackToCourse(learningPathSlug)}
           className="hover:text-[#263B35] dark:hover:text-[#20B8A6] transition flex items-center gap-1 font-sans"
         >
           <Layers className="w-3.5 h-3.5 text-[#78977A]" />
@@ -363,7 +467,12 @@ export function LessonView({ lessonId, onNavigateLesson, onBackToCourse }: Lesso
                 Amati instruksi di bawah ini untuk memperkuat logika kodingmu.
               </p>
             </div>
-            <CapybaraMascot mood="coding" size="sm" speechBubble="Ayo coba pecahkan latihan kodenya bersama Rara!" bubblePosition="left" />
+            <CapybaraMascot
+              mood="coding"
+              size="sm"
+              speechBubble={`Ayo coba pecahkan latihan kodenya bersama ${companionName}!`}
+              bubblePosition="left"
+            />
           </div>
 
           <div className="space-y-6">
@@ -371,7 +480,8 @@ export function LessonView({ lessonId, onNavigateLesson, onBackToCourse }: Lesso
               <ChallengeRunner
                 key={challenge.id}
                 challenge={challenge}
-                onCompleted={fetchLesson}
+                initialSubmission={challengeSubmissions?.[challenge.id] || null}
+                onCompleted={handleChallengeCompleted}
               />
             ))}
           </div>
@@ -396,28 +506,45 @@ export function LessonView({ lessonId, onNavigateLesson, onBackToCourse }: Lesso
           <div />
         )}
 
-        {nextLesson ? (
-          <button
-            type="button"
-            onClick={() => onNavigateLesson(nextLesson.id)}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#263B35] hover:bg-[#1A2824] text-[#F7F1E5] dark:bg-[#20B8A6] dark:hover:bg-[#14B8A6] dark:text-[#111827] transition text-xs font-bold group text-right shadow-md shadow-[#263B35]/15 ml-auto"
-          >
-            <div>
-              <span className="block text-[10px] text-[#D8B995] dark:text-[#111827]/80 font-mono">Materi Selanjutnya</span>
-              <span className="truncate max-w-[150px] sm:max-w-[200px] block">{nextLesson.title}</span>
-            </div>
-            <ArrowRight className="w-4 h-4 transition group-hover:translate-x-0.5" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onBackToCourse}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#8B654A] hover:bg-[#72523B] text-white transition text-xs font-bold shadow-md ml-auto"
-          >
-            <Award className="w-4 h-4" />
-            Kembali ke Kurikulum
-          </button>
-        )}
+        <div className="flex items-center gap-3 flex-wrap ml-auto">
+          {moduleQuiz?.hasQuiz && onOpenQuiz && (
+            <button
+              type="button"
+              onClick={() => onOpenQuiz(moduleQuiz.moduleId)}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F7F1E5] hover:bg-[#EFE2C6] dark:bg-slate-800 dark:hover:bg-slate-700 border border-[#D8B995] dark:border-slate-700 text-[#263B35] dark:text-slate-200 transition text-xs font-bold shadow-xs"
+            >
+              <Award className="w-4 h-4 text-[#8B654A] dark:text-amber-400" />
+              <span>
+                {moduleQuiz.passed
+                  ? `Kuis Modul Lulus (${moduleQuiz.bestScorePercentage ?? 100}%)`
+                  : 'Kerjakan Kuis Modul'}
+              </span>
+            </button>
+          )}
+
+          {nextLesson ? (
+            <button
+              type="button"
+              onClick={() => onNavigateLesson(nextLesson.id)}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#263B35] hover:bg-[#1A2824] text-[#F7F1E5] dark:bg-[#20B8A6] dark:hover:bg-[#14B8A6] dark:text-[#111827] transition text-xs font-bold group text-right shadow-md shadow-[#263B35]/15"
+            >
+              <div>
+                <span className="block text-[10px] text-[#D8B995] dark:text-[#111827]/80 font-mono">Materi Selanjutnya</span>
+                <span className="truncate max-w-[150px] sm:max-w-[200px] block">{nextLesson.title}</span>
+              </div>
+              <ArrowRight className="w-4 h-4 transition group-hover:translate-x-0.5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onBackToCourse(learningPathSlug)}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#8B654A] hover:bg-[#72523B] text-white transition text-xs font-bold shadow-md"
+            >
+              <Award className="w-4 h-4" />
+              Kembali ke Kurikulum
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

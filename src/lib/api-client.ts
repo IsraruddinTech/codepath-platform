@@ -457,8 +457,28 @@ class ApiClient {
     return this.request<{
       lesson: Lesson;
       module?: Module;
+      learningPathSlug?: string | null;
       blocks: LessonBlock[];
       challenges: Challenge[];
+      challengeSubmissions?: Record<
+        string,
+        {
+          id: string;
+          challengeId: string;
+          answer: string;
+          status: 'ACCEPTED' | 'INCORRECT' | 'ERROR';
+          score: number;
+          feedback: string;
+          explanation?: string;
+          submittedAt: string;
+        }
+      >;
+      moduleQuiz?: {
+        moduleId: string;
+        hasQuiz: boolean;
+        passed: boolean;
+        bestScorePercentage: number | null;
+      } | null;
       prevLesson: { id: string; title: string } | null;
       nextLesson: { id: string; title: string } | null;
       progress: LessonProgress | null;
@@ -466,10 +486,18 @@ class ApiClient {
   }
 
   async updateLessonProgress(id: string, status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED') {
-    return this.request<{ progress: LessonProgress }>(`/lessons/${id}/progress`, {
+    const res = await this.request<{ progress: LessonProgress }>(`/lessons/${id}/progress`, {
       method: 'PUT',
       body: JSON.stringify({ status }),
     });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('codepath:progress-updated', {
+          detail: { lessonId: id, status: res.progress?.status ?? status },
+        })
+      );
+    }
+    return res;
   }
 
   // Challenges
@@ -493,8 +521,15 @@ class ApiClient {
       body: JSON.stringify({ answer }),
     });
 
-    if (typeof window !== 'undefined' && res.coinsAwarded?.newBalance !== undefined) {
-      window.dispatchEvent(new CustomEvent('codepath:coins-updated', { detail: { balance: res.coinsAwarded.newBalance } }));
+    if (typeof window !== 'undefined') {
+      if (res.coinsAwarded?.newBalance !== undefined) {
+        window.dispatchEvent(new CustomEvent('codepath:coins-updated', { detail: { balance: res.coinsAwarded.newBalance } }));
+      }
+      window.dispatchEvent(
+        new CustomEvent('codepath:progress-updated', {
+          detail: { challengeId: id, status: res.evaluation?.status, lessonCompleted: res.lessonCompleted },
+        })
+      );
     }
 
     return res;
@@ -518,6 +553,9 @@ class ApiClient {
     return this.request<{
       module: Module;
       questions: Challenge[];
+      hasPassed?: boolean;
+      bestScorePercentage?: number | null;
+      previousAttempt?: QuizAttempt | null;
     }>(`/modules/${moduleId}/quiz`);
   }
 
@@ -548,8 +586,15 @@ class ApiClient {
       body: JSON.stringify({ answers }),
     });
 
-    if (typeof window !== 'undefined' && res.coinsAwarded?.newBalance !== undefined) {
-      window.dispatchEvent(new CustomEvent('codepath:coins-updated', { detail: { balance: res.coinsAwarded.newBalance } }));
+    if (typeof window !== 'undefined') {
+      if (res.coinsAwarded?.newBalance !== undefined) {
+        window.dispatchEvent(new CustomEvent('codepath:coins-updated', { detail: { balance: res.coinsAwarded.newBalance } }));
+      }
+      window.dispatchEvent(
+        new CustomEvent('codepath:progress-updated', {
+          detail: { moduleId, passed: res.passed },
+        })
+      );
     }
 
     return res;
@@ -640,7 +685,11 @@ class ApiClient {
     animationPreference?: string;
     appearanceSettings?: any;
   }) {
-    return this.request<{ profile: CapybaraProfile; message: string }>('/companion/profile', {
+    return this.request<{
+      profile: CapybaraProfile;
+      equipped?: Record<AccessorySlot, AccessoryItem | null>;
+      message: string;
+    }>('/companion/profile', {
       method: 'PUT',
       body: JSON.stringify(data),
     });

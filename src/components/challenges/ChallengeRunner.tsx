@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import {
   CheckCircle2,
@@ -15,25 +15,103 @@ import { Badge } from '../common/Badge';
 import { CapybaraMascot } from '../common/CapybaraMascot';
 import { CoinRewardToast } from '../common/CoinRewardToast';
 import { playRaraVoice } from '../../lib/rara-voice';
+import { useOptionalCompanion } from '../../context/CompanionContext';
+
+export interface HydratedChallengeSubmission {
+  id: string;
+  challengeId: string;
+  answer: string;
+  status: 'ACCEPTED' | 'INCORRECT' | 'ERROR';
+  score: number;
+  feedback: string;
+  explanation?: string;
+  submittedAt: string;
+}
 
 interface ChallengeRunnerProps {
   challenge: Challenge;
-  onCompleted?: () => void;
+  initialSubmission?: HydratedChallengeSubmission | null;
+  onCompleted?: (payload: {
+    challengeId: string;
+    answer: string;
+    evaluation: {
+      status: 'ACCEPTED' | 'INCORRECT' | 'ERROR';
+      score: number;
+      feedback: string;
+      explanation?: string;
+    };
+    submissionId?: string;
+    submittedAt?: string;
+    lessonCompleted: boolean;
+  }) => void;
 }
 
-export function ChallengeRunner({ challenge, onCompleted }: ChallengeRunnerProps) {
-  const [selectedOption, setSelectedOption] = useState<string>('');
-  const [typedAnswer, setTypedAnswer] = useState<string>('');
+export function ChallengeRunner({
+  challenge,
+  initialSubmission = null,
+  onCompleted,
+}: ChallengeRunnerProps) {
+  const companionCtx = useOptionalCompanion();
+  const companionName = companionCtx?.profile?.name || 'Rara';
+  const options = challenge.options || [];
+  const isChoiceBased =
+    challenge.type === 'MULTIPLE_CHOICE' ||
+    challenge.type === 'TRUE_FALSE' ||
+    (challenge.type === 'PREDICT_OUTPUT' && options.length > 0);
+
+  const [selectedOption, setSelectedOption] = useState<string>(() =>
+    isChoiceBased && initialSubmission?.answer ? initialSubmission.answer : ''
+  );
+  const [typedAnswer, setTypedAnswer] = useState<string>(() =>
+    !isChoiceBased && initialSubmission?.answer ? initialSubmission.answer : ''
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [awardedCoins, setAwardedCoins] = useState<number | null>(null);
+  const [wasPreviouslySolved, setWasPreviouslySolved] = useState<boolean>(
+    initialSubmission?.status === 'ACCEPTED'
+  );
   const [result, setResult] = useState<{
     status: 'ACCEPTED' | 'INCORRECT' | 'ERROR';
     score: number;
     feedback: string;
     explanation?: string;
-  } | null>(null);
+  } | null>(() =>
+    initialSubmission
+      ? {
+          status: initialSubmission.status,
+          score: initialSubmission.score,
+          feedback: initialSubmission.feedback,
+          explanation: initialSubmission.explanation,
+        }
+      : null
+  );
 
-  const options = challenge.options || [];
+  // Sync hydrated state when switching challenges or when backend submission finishes loading
+  useEffect(() => {
+    if (initialSubmission) {
+      if (isChoiceBased) {
+        setSelectedOption(initialSubmission.answer || '');
+        setTypedAnswer('');
+      } else {
+        setTypedAnswer(initialSubmission.answer || '');
+        setSelectedOption('');
+      }
+      setResult({
+        status: initialSubmission.status,
+        score: initialSubmission.score,
+        feedback: initialSubmission.feedback,
+        explanation: initialSubmission.explanation,
+      });
+      if (initialSubmission.status === 'ACCEPTED') {
+        setWasPreviouslySolved(true);
+      }
+    } else {
+      setSelectedOption('');
+      setTypedAnswer('');
+      setResult(null);
+      setWasPreviouslySolved(false);
+    }
+  }, [challenge.id, initialSubmission?.id, initialSubmission?.status, isChoiceBased]);
 
   const handleOptionSelect = (optionText: string) => {
     if (result?.status === 'ACCEPTED') return;
@@ -42,12 +120,9 @@ export function ChallengeRunner({ challenge, onCompleted }: ChallengeRunnerProps
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const answer =
-      challenge.type === 'MULTIPLE_CHOICE' ||
-      challenge.type === 'TRUE_FALSE' ||
-      (challenge.type === 'PREDICT_OUTPUT' && options.length > 0)
-        ? selectedOption
-        : typedAnswer;
+    if (isSubmitting) return;
+
+    const answer = isChoiceBased ? selectedOption : typedAnswer;
 
     if (!answer || answer.trim() === '') return;
 
@@ -62,6 +137,7 @@ export function ChallengeRunner({ challenge, onCompleted }: ChallengeRunnerProps
       }
 
       if (response.evaluation.status === 'ACCEPTED') {
+        setWasPreviouslySolved(true);
         playRaraVoice('celebrate');
         confetti({
           particleCount: 80,
@@ -69,9 +145,14 @@ export function ChallengeRunner({ challenge, onCompleted }: ChallengeRunnerProps
           origin: { y: 0.7 },
         });
         if (onCompleted) {
-          setTimeout(() => {
-            onCompleted();
-          }, 1800);
+          onCompleted({
+            challengeId: challenge.id,
+            answer,
+            evaluation: response.evaluation,
+            submissionId: response.submission?.id,
+            submittedAt: response.submission?.submittedAt,
+            lessonCompleted: Boolean(response.lessonCompleted),
+          });
         }
       } else if (response.evaluation.status === 'INCORRECT') {
         playRaraVoice('encourage');
@@ -104,36 +185,36 @@ export function ChallengeRunner({ challenge, onCompleted }: ChallengeRunnerProps
     if (isSubmitting) {
       return {
         mood: 'loading' as const,
-        bubble: 'Rara lagi ngecek kodemu sebentar...',
+        bubble: `${companionName} lagi ngecek kodemu sebentar...`,
       };
     }
     if (result?.status === 'ACCEPTED') {
       return {
         mood: 'celebrating' as const,
-        bubble: 'Hebat! Rara bangga dengan perkembanganmu!',
+        bubble: `Hebat! ${companionName} bangga dengan perkembanganmu!`,
       };
     }
     if (result?.status === 'INCORRECT') {
       return {
         mood: 'thinking' as const,
-        bubble: 'Tidak apa-apa, kita coba lagi, ya! Rara temani periksa kembali.',
+        bubble: `Tidak apa-apa, kita coba lagi, ya! ${companionName} temani periksa kembali.`,
       };
     }
     if (result?.status === 'ERROR') {
       return {
         mood: 'confused' as const,
-        bubble: 'Koneksi lagi agak nyangkut, yuk coba klik lagi bersama Rara!',
+        bubble: `Koneksi lagi agak nyangkut, yuk coba klik lagi bersama ${companionName}!`,
       };
     }
     if (selectedOption || typedAnswer.trim()) {
       return {
         mood: 'thinking' as const,
-        bubble: 'Udah yakin? Yuk periksa hasilnya bersama Rara!',
+        bubble: `Udah yakin? Yuk periksa hasilnya bersama ${companionName}!`,
       };
     }
     return {
       mood: 'coding' as const,
-      bubble: 'Baca petunjuknya pelan-pelan ya, Rara siap menemanimu!',
+      bubble: `Baca petunjuknya pelan-pelan ya, ${companionName} siap menemanimu!`,
     };
   };
 
@@ -153,10 +234,10 @@ export function ChallengeRunner({ challenge, onCompleted }: ChallengeRunnerProps
             {challenge.type === 'FILL_IN_BLANK' && 'Lengkapi Kode'}
           </span>
         </div>
-        {result?.status === 'ACCEPTED' && (
+        {(result?.status === 'ACCEPTED' || wasPreviouslySolved) && (
           <span className="flex items-center gap-1.5 text-xs text-[#547356] dark:text-emerald-400 font-semibold bg-[#78977A]/15 dark:bg-emerald-500/10 px-3 py-1 rounded-full border border-[#78977A]/30 dark:border-emerald-500/30">
             <CheckCircle2 className="w-4 h-4" />
-            Terselesaikan (+{result.score} XP)
+            Terselesaikan (+{result?.status === 'ACCEPTED' ? result.score : challenge.points} XP)
           </span>
         )}
       </div>

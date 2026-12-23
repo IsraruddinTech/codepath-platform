@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useOptionalCompanion } from '../../context/CompanionContext';
 import { api } from '../../lib/api-client';
 import type {
   AchievementBadge,
@@ -41,6 +42,7 @@ export function StudentDashboard({
   onNavigate,
 }: StudentDashboardProps) {
   const { user } = useAuth();
+  const companionCtx = useOptionalCompanion();
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<UserStats | null>(null);
   const [progresses, setProgresses] = useState<LessonProgress[]>([]);
@@ -52,6 +54,8 @@ export function StudentDashboard({
   const [playgroundProgressList, setPlaygroundProgressList] = useState<PlaygroundCompletionRecord[]>([]);
   const [selectedRaraPose, setSelectedRaraPose] = useState<RaraGuildPoseId | null>(null);
   const [isBadgesModalOpen, setIsBadgesModalOpen] = useState(false);
+
+  const liveCompanionData = companionCtx?.companionData ?? companionData;
 
   useEffect(() => {
     let active = true;
@@ -144,10 +148,15 @@ export function StudentDashboard({
     };
 
     loadGuildHallData();
+    const handleProgressUpdated = () => {
+      loadGuildHallData();
+    };
+    window.addEventListener('codepath:progress-updated', handleProgressUpdated);
     return () => {
       active = false;
+      window.removeEventListener('codepath:progress-updated', handleProgressUpdated);
     };
-  }, [user]);
+  }, [user?.id]);
 
   const studyDays = useMemo(
     () =>
@@ -258,7 +267,7 @@ export function StudentDashboard({
         raraState={raraState}
         onSelectPose={setSelectedRaraPose}
         quest={questSummary}
-        companionData={companionData}
+        companionData={liveCompanionData}
         hasProgress={continueSummary.hasProgress}
         onPrimaryAction={handlePrimaryHeroAction}
         onNavigate={onNavigate}

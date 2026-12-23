@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   CompanionFullData,
   CapybaraProfile,
@@ -9,6 +9,14 @@ import {
 } from '../types';
 import { useAuth } from './AuthContext';
 import { api } from '../lib/api-client';
+
+const HEX_COLOR_REGEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+export interface CompanionProfileUpdateResult {
+  success: boolean;
+  error?: string;
+  profile?: CapybaraProfile;
+}
 
 export interface CompanionContextType {
   companionData: CompanionFullData | null;
@@ -30,7 +38,8 @@ export interface CompanionContextType {
     animationPreference?: 'active' | 'minimal' | 'reduced' | 'none';
     appearanceSettings?: any;
     furColor?: string;
-  }) => Promise<boolean>;
+    skinId?: string;
+  }) => Promise<CompanionProfileUpdateResult>;
   buyAccessory: (accessoryId: string) => Promise<{ success: boolean; error?: string; item?: AccessoryItem }>;
 }
 
@@ -41,8 +50,10 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
   const [companionData, setCompanionData] = useState<CompanionFullData | null>(null);
   const [catalog, setCatalog] = useState<AccessoryItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const reqSeqRef = useRef(0);
 
   const refreshCompanion = useCallback(async () => {
+    const reqId = ++reqSeqRef.current;
     if (!user) {
       setCompanionData(null);
       setCatalog([]);
@@ -56,6 +67,8 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
         api.getShopCatalog().catch(() => ({ catalog: [] })),
       ]);
 
+      if (reqSeqRef.current !== reqId) return;
+
       if (compRes) {
         setCompanionData(compRes);
       }
@@ -63,17 +76,22 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
         setCatalog(catRes.catalog);
       }
     } catch (err) {
+      if (reqSeqRef.current !== reqId) return;
       console.error('Error loading companion data:', err);
     } finally {
-      setIsLoading(false);
+      if (reqSeqRef.current === reqId) {
+        setIsLoading(false);
+      }
     }
   }, [user]);
 
-  // Sync companion data whenever logged in user changes
+  // Sync companion data whenever logged in user changes (clear immediately to prevent cross-account flash)
   useEffect(() => {
+    setCompanionData(null);
+    setCatalog([]);
     setIsLoading(true);
     refreshCompanion();
-  }, [user, refreshCompanion]);
+  }, [user?.id, refreshCompanion]);
 
   // Listen to custom coin and companion events across the app
   useEffect(() => {
@@ -121,7 +139,7 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshCompanion]);
 
-  // Equip accessory with immediate optimistic update and cross-app broadcast
+  // Equip accessory with slot-accurate state update and cross-app broadcast
   const equipAccessory = useCallback(
     async (accessoryId: string): Promise<boolean> => {
       try {
@@ -129,10 +147,7 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
         setCatalog((prevCat) =>
           prevCat.map((cat) => ({
             ...cat,
-            isEquipped:
-              cat.id === accessoryId
-                ? true
-                : res.equipped[cat.slot]?.id === cat.id,
+            isEquipped: res.equipped[cat.slot]?.id === cat.id,
           }))
         );
 
@@ -140,7 +155,7 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
           if (!prev) return prev;
           const updatedInventory = prev.inventory.map((inv) => ({
             ...inv,
-            isEquipped: inv.id === accessoryId,
+            isEquipped: res.equipped[inv.slot]?.id === inv.id,
           }));
 
           return {
@@ -236,12 +251,14 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
   const resetAppearance = useCallback(async (): Promise<boolean> => {
     try {
       const res = await api.resetCapybaraAppearance();
+      setCatalog((prevCat) => prevCat.map((cat) => ({ ...cat, isEquipped: false })));
       setCompanionData((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
           profile: res.profile,
           equipped: res.equipped,
+          inventory: prev.inventory.map((inv) => ({ ...inv, isEquipped: false })),
         };
       });
 
@@ -257,7 +274,7 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Update profile metadata (name, speech, animation, skin)
+  // Update profile metadata (name, expression, animation, skin/appearance)
   const updateProfile = useCallback(
     async (updates: {
       name?: string;
@@ -265,32 +282,79 @@ export function CompanionProvider({ children }: { children: React.ReactNode }) {
       animationPreference?: 'active' | 'minimal' | 'reduced' | 'none';
       appearanceSettings?: any;
       furColor?: string;
-    }): Promise<boolean> => {
+      skinId?: string;
+    }): Promise<CompanionProfileUpdateResult> => {
       try {
-        const payload: any = {
-          name: updates.name,
-          defaultExpression: updates.defaultExpression,
-          animationPreference: updates.animationPreference,
-          appearanceSettings: updates.appearanceSettings || (updates.furColor ? { skinId: updates.furColor, furColor: updates.furColor } : undefined),
-        };
+        let appearanceSettings = updates.appearanceSettings;
+        if (!appearanceSettings) {
+          const skinOrColor = updates.skinId ?? updates.furColor;
+          if (skinOrColor) {
+            appearanceSettings = HEX_COLOR_REGEX.test(skinOrColor)
+              ? { furColor: skinOrColor }
+              : { skinId: skinOrColor };
+          }
+        }
+
+        const payload: {
+          name?: string;
+          defaultExpression?: string;
+          animationPreference?: string;
+          appearanceSettings?: any;
+        } = {};
+
+        if (updates.name !== undefined) payload.name = updates.name;
+        if (updates.defaultExpression !== undefined) {
+          payload.defaultExpression = updates.defaultExpression;
+        }
+        if (updates.animationPreference !== undefined) {
+          payload.animationPreference = updates.animationPreference;
+        }
+        if (appearanceSettings !== undefined) {
+          payload.appearanceSettings = appearanceSettings;
+        }
+
         const res = await api.updateCompanionProfile(payload);
+
+        if (res.equipped) {
+          setCatalog((prevCat) =>
+            prevCat.map((cat) => ({
+              ...cat,
+              isEquipped: res.equipped![cat.slot]?.id === cat.id,
+            }))
+          );
+        }
+
         setCompanionData((prev) => {
           if (!prev) return prev;
+          const nextEquipped = res.equipped ?? prev.equipped;
           return {
             ...prev,
             profile: res.profile,
+            equipped: nextEquipped,
+            inventory: res.equipped
+              ? prev.inventory.map((inv) => ({
+                  ...inv,
+                  isEquipped: res.equipped![inv.slot]?.id === inv.id,
+                }))
+              : prev.inventory,
           };
         });
 
         window.dispatchEvent(
           new CustomEvent('codepath:companion-updated', {
-            detail: { profile: res.profile },
+            detail: {
+              profile: res.profile,
+              ...(res.equipped ? { equipped: res.equipped } : {}),
+            },
           })
         );
-        return true;
-      } catch (err) {
+        return { success: true, profile: res.profile };
+      } catch (err: any) {
         console.error('Failed to update profile:', err);
-        return false;
+        return {
+          success: false,
+          error: err?.message || 'Gagal memperbarui profil companion.',
+        };
       }
     },
     []

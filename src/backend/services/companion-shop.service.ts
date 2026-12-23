@@ -16,6 +16,42 @@ import {
   type ValidCapybaraExpression,
 } from '../repositories/types';
 
+const SKIN_PALETTE_MAP: Record<
+  string,
+  { furColor: string; snoutColor: string; bellyColor: string; earColor: string }
+> = {
+  default: {
+    furColor: '#E3A871',
+    snoutColor: '#BF8255',
+    bellyColor: '#E8B584',
+    earColor: '#E3A871',
+  },
+  skin_golden: {
+    furColor: '#E5A93C',
+    snoutColor: '#C2821E',
+    bellyColor: '#F2C97D',
+    earColor: '#E5A93C',
+  },
+  skin_mocha: {
+    furColor: '#6F4E37',
+    snoutColor: '#4E3422',
+    bellyColor: '#9C7A62',
+    earColor: '#6F4E37',
+  },
+  skin_matcha: {
+    furColor: '#8BA688',
+    snoutColor: '#627C60',
+    bellyColor: '#B5CBB2',
+    earColor: '#8BA688',
+  },
+  skin_albino: {
+    furColor: '#F4ECE1',
+    snoutColor: '#D9CBB8',
+    bellyColor: '#FFFDF8',
+    earColor: '#F4ECE1',
+  },
+};
+
 export class CompanionShopService {
   constructor(private readonly getRepos: () => RepositoryBundle) {}
 
@@ -59,7 +95,10 @@ export class CompanionShopService {
       throw domainHttpError(400, 'Preferensi animasi tidak valid.', 'INVALID_ENUM_VALUE');
     }
 
+    const repos = this.getRepos();
     let sanitizedAppearance: Partial<CapybaraAppearanceSettings> | undefined;
+    let resolvedSkinAction: { type: 'default' } | { type: 'equip'; accessoryId: string } | null = null;
+
     if (appearanceSettings !== undefined) {
       if (
         typeof appearanceSettings !== 'object' ||
@@ -81,6 +120,44 @@ export class CompanionShopService {
       }
 
       sanitizedAppearance = {};
+
+      if (rawObj.skinId !== undefined) {
+        if (typeof rawObj.skinId !== 'string' || !skinIdRegex.test(rawObj.skinId)) {
+          throw domainHttpError(400, 'Format skinId tidak valid.');
+        }
+
+        const requestedSkinId = rawObj.skinId.trim();
+        if (requestedSkinId === 'default') {
+          sanitizedAppearance.skinId = 'default';
+          Object.assign(sanitizedAppearance, SKIN_PALETTE_MAP.default);
+          resolvedSkinAction = { type: 'default' };
+        } else {
+          // Enforce skin ownership: user must own a skin accessory with this assetReference
+          const [ownedItems, catalog] = await Promise.all([
+            repos.companion.getUserAccessories(userId),
+            repos.companion.getAccessoryCatalog(false),
+          ]);
+          const ownedIds = new Set(ownedItems.map((item) => item.accessoryId));
+          const matchingSkin = catalog.find(
+            (item) => item.slot === 'skin' && item.assetReference === requestedSkinId
+          );
+
+          if (!matchingSkin || !ownedIds.has(matchingSkin.id)) {
+            throw domainHttpError(
+              403,
+              'Kamu belum memiliki corak bulu ini. Beli terlebih dahulu di Toko Aksesoris.'
+            );
+          }
+
+          sanitizedAppearance.skinId = requestedSkinId;
+          const palette = SKIN_PALETTE_MAP[requestedSkinId];
+          if (palette) {
+            Object.assign(sanitizedAppearance, palette);
+          }
+          resolvedSkinAction = { type: 'equip', accessoryId: matchingSkin.id };
+        }
+      }
+
       for (const colorKey of ['furColor', 'snoutColor', 'bellyColor', 'earColor'] as const) {
         if (rawObj[colorKey] !== undefined) {
           if (typeof rawObj[colorKey] !== 'string' || !hexColorRegex.test(rawObj[colorKey] as string)) {
@@ -89,16 +166,15 @@ export class CompanionShopService {
           sanitizedAppearance[colorKey] = rawObj[colorKey] as string;
         }
       }
-
-      if (rawObj.skinId !== undefined) {
-        if (typeof rawObj.skinId !== 'string' || !skinIdRegex.test(rawObj.skinId)) {
-          throw domainHttpError(400, 'Format skinId tidak valid.');
-        }
-        sanitizedAppearance.skinId = rawObj.skinId;
-      }
     }
 
-    const updatedProfile = await this.getRepos().companion.updateCapybaraProfile(userId, {
+    if (resolvedSkinAction?.type === 'default') {
+      await repos.companion.unequipAccessory(userId, 'skin');
+    } else if (resolvedSkinAction?.type === 'equip') {
+      await repos.companion.equipAccessory(userId, resolvedSkinAction.accessoryId);
+    }
+
+    const updatedProfile = await repos.companion.updateCapybaraProfile(userId, {
       ...(typeof name === 'string' && { name: name.trim() }),
       ...(defaultExpression !== undefined && {
         defaultExpression: defaultExpression as ValidCapybaraExpression,
@@ -112,8 +188,11 @@ export class CompanionShopService {
         }),
     });
 
+    const equipped = await repos.companion.getEquippedMap(userId);
+
     return {
       profile: updatedProfile,
+      equipped,
       message: 'Profil Capybara berhasil diperbarui!',
     };
   }

@@ -39,12 +39,14 @@ export function BuyAccessoryModal({
     setErrorMsg(null);
     try {
       const outcome = await onConfirmBuy(accessory.id);
-      if (outcome !== false) {
-        playRaraVoice('celebrate');
+      if (outcome === false) {
+        setErrorMsg('Pembelian belum berhasil, yuk coba lagi.');
+        return;
       }
+      playRaraVoice('celebrate');
       onClose();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Pembelian belum berhasil, yuk coba lagi.');
+      setErrorMsg(err?.message || 'Pembelian belum berhasil, yuk coba lagi.');
     } finally {
       setBuying(false);
     }

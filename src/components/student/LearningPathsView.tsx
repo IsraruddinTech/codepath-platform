@@ -107,36 +107,58 @@ export function LearningPathsView({
       return;
     }
 
-    Promise.all([
-      api.getMyProgress(),
-      api.getMyBadges().catch(() => []),
-      api.getCoinWallet().catch(() => null),
-    ])
-      .then(([progRes, badgesRes, walletRes]) => {
-        if (!active) return;
-        setProgresses(Array.isArray(progRes.progresses) ? progRes.progresses : []);
-        setLastLesson(progRes.lastLesson || null);
-        setBadges(Array.isArray(badgesRes) ? badgesRes : []);
-        setCoinBalance(
-          walletRes?.wallet && typeof walletRes.wallet.balance === 'number'
-            ? walletRes.wallet.balance
-            : null
-        );
-        setProgressLoaded(true);
-      })
-      .catch(() => {
-        if (!active) return;
-        setProgresses([]);
-        setLastLesson(null);
-        setBadges([]);
-        setCoinBalance(null);
-        setProgressLoaded(false);
-      });
+    const loadUserState = () => {
+      Promise.all([
+        api.getMyProgress(),
+        api.getMyBadges().catch(() => []),
+        api.getCoinWallet().catch(() => null),
+      ])
+        .then(([progRes, badgesRes, walletRes]) => {
+          if (!active) return;
+          setProgresses(Array.isArray(progRes.progresses) ? progRes.progresses : []);
+          setLastLesson(progRes.lastLesson || null);
+          setBadges(Array.isArray(badgesRes) ? badgesRes : []);
+          setCoinBalance(
+            walletRes?.wallet && typeof walletRes.wallet.balance === 'number'
+              ? walletRes.wallet.balance
+              : null
+          );
+          setProgressLoaded(true);
+        })
+        .catch(() => {
+          if (!active) return;
+          setProgresses([]);
+          setLastLesson(null);
+          setBadges([]);
+          setCoinBalance(null);
+          setProgressLoaded(false);
+        });
+    };
+
+    loadUserState();
+
+    const handleCoinsUpdated = (e: Event) => {
+      const custom = e as CustomEvent<{ balance?: number }>;
+      if (typeof custom.detail?.balance === 'number') {
+        setCoinBalance(custom.detail.balance);
+      } else {
+        loadUserState();
+      }
+    };
+
+    const handleProgressUpdated = () => {
+      loadUserState();
+    };
+
+    window.addEventListener('codepath:coins-updated', handleCoinsUpdated);
+    window.addEventListener('codepath:progress-updated', handleProgressUpdated);
 
     return () => {
       active = false;
+      window.removeEventListener('codepath:coins-updated', handleCoinsUpdated);
+      window.removeEventListener('codepath:progress-updated', handleProgressUpdated);
     };
-  }, [user]);
+  }, [user?.id]);
 
   const fetchCurriculum = useCallback(async () => {
     const reqId = ++requestSeqRef.current;
