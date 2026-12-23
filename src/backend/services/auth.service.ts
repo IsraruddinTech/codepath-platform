@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { sanitizePostgresErrorMessage } from '../../db/index';
 import {
+  getSmtpStatus,
   sanitizeEmailErrorMessage,
   sendPasswordResetEmail,
 } from '../email-service';
@@ -25,6 +26,7 @@ import {
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
 const BCRYPT_SALT_ROUNDS = 10;
+const BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 // Precomputed valid bcrypt cost-10 hash for constant-time comparison when account does not exist
 // (static valid hash avoids even synchronous startup hashing while preserving exact bcrypt work factor)
 const DUMMY_PASSWORD_HASH = '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
@@ -307,7 +309,11 @@ export class AuthService {
       throw domainHttpError(401, 'Email atau kata sandi tidak sesuai.');
     }
 
-    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    const hasValidBcryptHash =
+      typeof user.passwordHash === 'string' && BCRYPT_HASH_PATTERN.test(user.passwordHash);
+    const isMatch = hasValidBcryptHash
+      ? await bcrypt.compare(password, user.passwordHash)
+      : (await bcrypt.compare(password, DUMMY_PASSWORD_HASH), false);
     if (!isMatch) {
       await repos.rateLimits.recordFailedLogin(cleanEmail);
       await this.recordAuthActivitySafe({
@@ -607,7 +613,13 @@ export class AuthService {
   async requestPasswordReset(input: {
     email?: unknown;
     baseUrl: string;
-  }): Promise<{ success: boolean; message: string }> {
+  }): Promise<{
+    success: boolean;
+    message: string;
+    error?: string;
+    simulated?: boolean;
+    deliveryStatus: 'PROCESSED' | 'SMTP_SIMULATED' | 'SMTP_FAILED';
+  }> {
     const { email, baseUrl } = input;
     if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       throw domainHttpError(400, 'Format alamat email tidak valid.');
@@ -617,6 +629,20 @@ export class AuthService {
     if (cleanEmail.length > VARCHAR_LIMITS.USER_EMAIL) {
       throw domainHttpError(400, `Alamat email maksimal ${VARCHAR_LIMITS.USER_EMAIL} karakter.`);
     }
+
+    const isProduction = process.env.NODE_ENV?.trim().toLowerCase() === 'production';
+    const smtpStatus = getSmtpStatus();
+    if (isProduction && !smtpStatus.configured) {
+      console.error(
+        '[AuthService] Password reset blocked: SMTP credentials are not configured in production.'
+      );
+      throw domainHttpError(
+        503,
+        'Layanan email pemulihan kata sandi belum dikonfigurasi pada server ini. Silakan hubungi administrator CodePath.',
+        'SMTP_NOT_CONFIGURED'
+      );
+    }
+
     const repos = this.getRepos();
     const rateResult = await repos.rateLimits.consumeForgotPasswordAttempt(cleanEmail);
     if (!rateResult.allowed) {
@@ -636,47 +662,104 @@ export class AuthService {
 
     const user = await repos.users.findByEmail(cleanEmail);
     if (user && user.status !== 'INACTIVE') {
-      const { rawToken } = await repos.tokens.createPasswordResetToken(user);
+      const { rawToken, record } = await repos.tokens.createPasswordResetToken(user);
       const resetUrl = `${baseUrl}/?view=reset-password&token=${rawToken}`;
-      sendPasswordResetEmail({
-        to: user.email,
-        name: user.name,
-        resetUrl,
-      })
-        .then((emailResult) => {
-          if (!emailResult.success) {
-            console.error(
-              '[API] Password reset email delivery failed:',
-              sanitizeEmailErrorMessage(emailResult.error || 'SMTP delivery failed')
-            );
-          }
-        })
-        .catch((err) =>
-          console.error(
-            '[API] Failed to deliver password reset email:',
-            sanitizeEmailErrorMessage(err)
-          )
+      let emailResult: Awaited<ReturnType<typeof sendPasswordResetEmail>>;
+      try {
+        // Must await delivery before returning HTTP response so Vercel Serverless does not freeze/kill SMTP I/O.
+        emailResult = await sendPasswordResetEmail({
+          to: user.email,
+          name: user.name,
+          resetUrl,
+        });
+      } catch (err) {
+        console.error(
+          '[API] Failed to deliver password reset email:',
+          sanitizeEmailErrorMessage(err)
         );
+        emailResult = {
+          success: false,
+          simulated: false,
+          deliveryState: 'SMTP_FAILED',
+          error: 'SMTP delivery failed',
+        };
+      }
+
+      if (!emailResult.success) {
+        console.error(
+          '[API] Password reset email delivery failed:',
+          sanitizeEmailErrorMessage(emailResult.error || 'SMTP delivery failed')
+        );
+        try {
+          await repos.tokens.revokePasswordResetToken(record.id);
+        } catch (revokeErr) {
+          console.warn(
+            '[AuthService] Gagal mencabut token reset yang gagal terkirim (non-blocking):',
+            sanitizePostgresErrorMessage(revokeErr)
+          );
+        }
+        const failMessage =
+          'Pengiriman email pemulihan kata sandi gagal melalui layanan SMTP. Silakan coba beberapa saat lagi atau hubungi administrator.';
+        return {
+          success: false,
+          deliveryStatus: 'SMTP_FAILED',
+          error: failMessage,
+          message: failMessage,
+        };
+      }
+    }
+
+    const genericMessage =
+      'Jika alamat email terdaftar di sistem CodePath, instruksi dan tautan pemulihan kata sandi telah dikirimkan ke kotak masuk email Anda.';
+
+    if (!smtpStatus.configured) {
+      return {
+        success: true,
+        simulated: true,
+        deliveryStatus: 'SMTP_SIMULATED',
+        message: genericMessage,
+      };
     }
 
     return {
       success: true,
-      message:
-        'Jika alamat email terdaftar di sistem CodePath, instruksi dan tautan pemulihan kata sandi telah dikirimkan ke kotak masuk email Anda.',
+      deliveryStatus: 'PROCESSED',
+      message: genericMessage,
     };
   }
 
   async validatePasswordResetToken(token?: unknown): Promise<{ valid: boolean; email?: string }> {
     if (!token || typeof token !== 'string' || token.trim().length < 32) {
-      throw domainHttpError(400, 'Format token pemulihan tidak valid.');
+      throw domainHttpError(
+        400,
+        'Format tautan pemulihan kata sandi tidak valid. Silakan ajukan permohonan baru.',
+        'RESET_TOKEN_INVALID'
+      );
     }
 
     const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
-    const tokenRecord = await this.getRepos().tokens.findValidPasswordResetTokenByHash(tokenHash);
+    const tokenRecord = await this.getRepos().tokens.findPasswordResetTokenByHash(tokenHash);
     if (!tokenRecord) {
       throw domainHttpError(
         400,
-        'Tautan reset kata sandi tidak valid atau telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan permohonan baru.'
+        'Tautan reset kata sandi tidak valid atau tidak ditemukan. Silakan ajukan permohonan baru.',
+        'RESET_TOKEN_INVALID'
+      );
+    }
+
+    if (tokenRecord.used) {
+      throw domainHttpError(
+        400,
+        'Tautan reset kata sandi ini sudah pernah digunakan atau telah digantikan oleh permintaan baru. Silakan ajukan tautan pemulihan baru.',
+        'RESET_TOKEN_USED'
+      );
+    }
+
+    if (new Date(tokenRecord.expiresAt).getTime() <= Date.now()) {
+      throw domainHttpError(
+        400,
+        'Tautan reset kata sandi telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan tautan pemulihan baru.',
+        'RESET_TOKEN_EXPIRED'
       );
     }
 
@@ -693,28 +776,51 @@ export class AuthService {
   }): Promise<{ success: boolean; message: string }> {
     const { token, password, confirmPassword } = input;
     if (!token || typeof token !== 'string' || token.trim().length < 32) {
-      throw domainHttpError(400, 'Token reset kata sandi tidak valid.');
+      throw domainHttpError(400, 'Token reset kata sandi tidak valid.', 'RESET_TOKEN_INVALID');
     }
     if (!password || typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
       throw domainHttpError(
         400,
-        `Kata sandi baru minimal ${MIN_PASSWORD_LENGTH} karakter demi standar keamanan.`
+        `Kata sandi baru minimal ${MIN_PASSWORD_LENGTH} karakter demi standar keamanan.`,
+        'VALIDATION_ERROR'
       );
     }
     if (password.length > MAX_PASSWORD_LENGTH) {
-      throw domainHttpError(400, `Kata sandi baru maksimal ${MAX_PASSWORD_LENGTH} karakter.`);
+      throw domainHttpError(
+        400,
+        `Kata sandi baru maksimal ${MAX_PASSWORD_LENGTH} karakter.`,
+        'VALIDATION_ERROR'
+      );
     }
     if (password !== confirmPassword) {
-      throw domainHttpError(400, 'Konfirmasi kata sandi baru tidak cocok.');
+      throw domainHttpError(400, 'Konfirmasi kata sandi baru tidak cocok.', 'VALIDATION_ERROR');
     }
 
     const cleanToken = token.trim();
     const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
 
-    // Fast-fail pre-check outside transaction so invalid/expired tokens do not spend bcrypt CPU
-    const preCheck = await this.getRepos().tokens.findValidPasswordResetTokenByHash(tokenHash);
+    // Fast-fail pre-check outside transaction so invalid/used/expired tokens do not spend bcrypt CPU
+    const preCheck = await this.getRepos().tokens.findPasswordResetTokenByHash(tokenHash);
     if (!preCheck) {
-      throw domainHttpError(400, 'Tautan reset kata sandi tidak valid atau telah kedaluwarsa.');
+      throw domainHttpError(
+        400,
+        'Tautan reset kata sandi tidak valid atau tidak ditemukan.',
+        'RESET_TOKEN_INVALID'
+      );
+    }
+    if (preCheck.used) {
+      throw domainHttpError(
+        400,
+        'Tautan reset kata sandi ini sudah pernah digunakan atau telah digantikan oleh permintaan baru. Silakan ajukan tautan pemulihan baru.',
+        'RESET_TOKEN_USED'
+      );
+    }
+    if (new Date(preCheck.expiresAt).getTime() <= Date.now()) {
+      throw domainHttpError(
+        400,
+        'Tautan reset kata sandi telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan tautan pemulihan baru.',
+        'RESET_TOKEN_EXPIRED'
+      );
     }
 
     // Perform async bcrypt hashing OUTSIDE the DB transaction to avoid holding connections/locks
@@ -726,7 +832,11 @@ export class AuthService {
     );
 
     if (!result.success || !result.user) {
-      throw domainHttpError(400, result.error || 'Gagal mengatur ulang kata sandi.');
+      throw domainHttpError(
+        400,
+        result.error || 'Gagal mengatur ulang kata sandi.',
+        result.errorCode || 'RESET_TOKEN_INVALID'
+      );
     }
 
     return {

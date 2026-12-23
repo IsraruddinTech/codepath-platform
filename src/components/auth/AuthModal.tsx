@@ -52,6 +52,7 @@ export function AuthModal({
 
   // Login / Register status
   const [error, setError] = useState<string | null>(null);
+  const [isWrongCredentialsError, setIsWrongCredentialsError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [authCooldown, setAuthCooldown] = useState(0);
 
@@ -67,6 +68,7 @@ export function AuthModal({
     if (isOpen) {
       setMode(initialMode);
       setError(null);
+      setIsWrongCredentialsError(false);
       setForgotMessage(null);
       setForgotError(null);
     } else {
@@ -75,6 +77,7 @@ export function AuthModal({
       setShowPassword(false);
       setShowConfirmPassword(false);
       setError(null);
+      setIsWrongCredentialsError(false);
       setForgotError(null);
     }
   }, [isOpen, initialMode]);
@@ -106,6 +109,7 @@ export function AuthModal({
   const switchMode = (nextMode: AuthModalMode) => {
     setMode(nextMode);
     setError(null);
+    setIsWrongCredentialsError(false);
     setForgotError(null);
     setForgotMessage(null);
     setPassword('');
@@ -122,6 +126,7 @@ export function AuthModal({
     if (isSubmitting || authCooldown > 0) return;
 
     setError(null);
+    setIsWrongCredentialsError(false);
 
     const normalizedEmail = email.trim();
 
@@ -191,6 +196,7 @@ export function AuthModal({
     } catch (err: unknown) {
       const mapped = mapAuthErrorMessage(err, mode === 'login' ? 'login' : 'register');
       setError(mapped.message);
+      setIsWrongCredentialsError(mode === 'login' && mapped.category === 'unauthorized');
       if (mapped.isRateLimited && mapped.retryAfterSeconds) {
         setAuthCooldown(mapped.retryAfterSeconds);
       }
@@ -206,7 +212,7 @@ export function AuthModal({
     setForgotError(null);
     setForgotMessage(null);
 
-    const cleanEmail = forgotEmail.trim();
+    const cleanEmail = forgotEmail.trim().toLowerCase();
     if (!validateEmailFormat(cleanEmail)) {
       setForgotError('Harap masukkan alamat email yang valid.');
       return;
@@ -215,6 +221,19 @@ export function AuthModal({
     setForgotSubmitting(true);
     try {
       const res = await api.forgotPassword(cleanEmail);
+      if (
+        !res ||
+        res.success !== true ||
+        res.deliveryStatus === 'SMTP_FAILED' ||
+        res.deliveryStatus === 'SMTP_NOT_CONFIGURED'
+      ) {
+        setForgotError(
+          res?.error ||
+            res?.message ||
+            'Pengiriman email pemulihan kata sandi gagal. Silakan coba beberapa saat lagi.'
+        );
+        return;
+      }
       setForgotMessage(
         res.message ||
           'Jika alamat email terdaftar di sistem kami, tautan pemulihan kata sandi telah dikirimkan ke kotak masuk Anda.'
@@ -334,7 +353,10 @@ export function AuthModal({
                       required
                       autoComplete="email"
                       value={forgotEmail}
-                      onChange={(e) => setForgotEmail(e.target.value)}
+                      onChange={(e) => {
+                        setForgotEmail(e.target.value);
+                        if (forgotError) setForgotError(null);
+                      }}
                       placeholder="nama@email.com"
                       className="w-full pl-10 pr-3.5 py-2.5 bg-white dark:bg-slate-800 border border-[#D8B995]/70 dark:border-slate-700 rounded-xl text-sm text-[#263B35] dark:text-slate-100 placeholder-[#8B654A]/50 focus:outline-none focus:border-[#78977A] focus:ring-1 focus:ring-[#78977A]"
                     />
@@ -434,7 +456,18 @@ export function AuthModal({
                 className="mb-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 dark:bg-rose-950/30 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs leading-relaxed flex items-start gap-2"
               >
                 <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                <span>{error}</span>
+                <div className="space-y-1.5">
+                  <p>{error}</p>
+                  {mode === 'login' && isWrongCredentialsError && (
+                    <button
+                      type="button"
+                      onClick={() => switchMode('forgot-password')}
+                      className="font-bold text-[#263B35] dark:text-teal-300 underline underline-offset-2 hover:opacity-80 transition cursor-pointer"
+                    >
+                      Lupa kata sandi? Pulihkan akun sekarang
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 

@@ -223,6 +223,21 @@ export class PostgresTokenRepository implements ITokenRepository {
     }
   }
 
+  async findPasswordResetTokenByHash(
+    tokenHash: string
+  ): Promise<PasswordResetToken | undefined> {
+    try {
+      const rows = await this.db
+        .select()
+        .from(passwordResetTokens)
+        .where(eq(passwordResetTokens.tokenHash, tokenHash))
+        .limit(1);
+      return rows[0] ? mapPasswordResetTokenRow(rows[0]) : undefined;
+    } catch (err) {
+      rethrowPgError(err);
+    }
+  }
+
   async findValidPasswordResetTokenByHash(
     tokenHash: string
   ): Promise<PasswordResetToken | undefined> {
@@ -245,15 +260,35 @@ export class PostgresTokenRepository implements ITokenRepository {
     }
   }
 
+  async revokePasswordResetToken(tokenId: string): Promise<boolean> {
+    try {
+      const now = new Date();
+      const updated = await this.db
+        .update(passwordResetTokens)
+        .set({ used: true, usedAt: now })
+        .where(and(eq(passwordResetTokens.id, tokenId), eq(passwordResetTokens.used, false)))
+        .returning({ id: passwordResetTokens.id });
+      return updated.length > 0;
+    } catch (err) {
+      rethrowPgError(err);
+    }
+  }
+
   async resetPasswordWithToken(
     rawToken: string,
     newPasswordPlain: string,
     precomputedPasswordHash?: string
-  ): Promise<{ success: boolean; error?: string; user?: User }> {
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    errorCode?: 'RESET_TOKEN_INVALID' | 'RESET_TOKEN_USED' | 'RESET_TOKEN_EXPIRED' | 'VALIDATION_ERROR';
+    user?: User;
+  }> {
     try {
       if (newPasswordPlain.length < 8) {
         return {
           success: false,
+          errorCode: 'VALIDATION_ERROR',
           error: 'Kata sandi baru minimal harus memiliki panjang 8 karakter.',
         };
       }
@@ -262,12 +297,29 @@ export class PostgresTokenRepository implements ITokenRepository {
       let newHash = precomputedPasswordHash;
 
       if (!newHash) {
-        // Fast-fail pre-check outside transaction so invalid/expired tokens do not spend bcrypt CPU
-        const preCheck = await this.findValidPasswordResetTokenByHash(tokenHash);
+        // Fast-fail pre-check outside transaction so invalid/used/expired tokens do not spend bcrypt CPU
+        const preCheck = await this.findPasswordResetTokenByHash(tokenHash);
         if (!preCheck) {
           return {
             success: false,
-            error: 'Tautan reset kata sandi tidak valid atau telah kedaluwarsa.',
+            errorCode: 'RESET_TOKEN_INVALID',
+            error: 'Tautan reset kata sandi tidak valid atau tidak ditemukan.',
+          };
+        }
+        if (preCheck.used) {
+          return {
+            success: false,
+            errorCode: 'RESET_TOKEN_USED',
+            error:
+              'Tautan reset kata sandi ini sudah pernah digunakan atau telah digantikan oleh permintaan baru. Silakan ajukan tautan pemulihan baru.',
+          };
+        }
+        if (new Date(preCheck.expiresAt).getTime() <= Date.now()) {
+          return {
+            success: false,
+            errorCode: 'RESET_TOKEN_EXPIRED',
+            error:
+              'Tautan reset kata sandi telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan tautan pemulihan baru.',
           };
         }
 
@@ -291,9 +343,32 @@ export class PostgresTokenRepository implements ITokenRepository {
 
         const tokenRecord = consumedRows[0];
         if (!tokenRecord) {
+          const existingRows = await tx
+            .select()
+            .from(passwordResetTokens)
+            .where(eq(passwordResetTokens.tokenHash, tokenHash))
+            .limit(1);
+          const existing = existingRows[0];
+          if (!existing) {
+            return {
+              success: false,
+              errorCode: 'RESET_TOKEN_INVALID',
+              error: 'Tautan reset kata sandi tidak valid atau tidak ditemukan.',
+            };
+          }
+          if (existing.used) {
+            return {
+              success: false,
+              errorCode: 'RESET_TOKEN_USED',
+              error:
+                'Tautan reset kata sandi ini sudah pernah digunakan atau telah digantikan oleh permintaan baru. Silakan ajukan tautan pemulihan baru.',
+            };
+          }
           return {
             success: false,
-            error: 'Tautan reset kata sandi tidak valid atau telah kedaluwarsa.',
+            errorCode: 'RESET_TOKEN_EXPIRED',
+            error:
+              'Tautan reset kata sandi telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan tautan pemulihan baru.',
           };
         }
 
@@ -306,6 +381,7 @@ export class PostgresTokenRepository implements ITokenRepository {
         if (!updatedUser) {
           return {
             success: false,
+            errorCode: 'RESET_TOKEN_INVALID',
             error: 'Pengguna yang terkait dengan token ini tidak ditemukan.',
           };
         }

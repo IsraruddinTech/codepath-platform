@@ -10873,30 +10873,72 @@ var Database = class {
     this.save();
     return { rawToken, record };
   }
-  findPasswordResetTokenByHash(tokenHash) {
+  findRawPasswordResetTokenByHash(tokenHash) {
+    this.ensureFreshData();
     this.data.passwordResetTokens = this.data.passwordResetTokens || [];
-    const record = this.data.passwordResetTokens.find((t) => t.tokenHash === tokenHash);
+    return this.data.passwordResetTokens.find((t) => t.tokenHash === tokenHash);
+  }
+  findPasswordResetTokenByHash(tokenHash) {
+    const record = this.findRawPasswordResetTokenByHash(tokenHash);
     if (!record) return void 0;
     if (record.used) return void 0;
-    if (new Date(record.expiresAt).getTime() < Date.now()) return void 0;
+    if (new Date(record.expiresAt).getTime() <= Date.now()) return void 0;
     return record;
+  }
+  revokePasswordResetToken(tokenId) {
+    this.assertSourceNotFrozen();
+    this.ensureFreshData();
+    this.data.passwordResetTokens = this.data.passwordResetTokens || [];
+    const record = this.data.passwordResetTokens.find((t) => t.id === tokenId && !t.used);
+    if (!record) return false;
+    record.used = true;
+    record.usedAt = (/* @__PURE__ */ new Date()).toISOString();
+    this.save();
+    return true;
   }
   resetPasswordWithToken(rawToken, newPasswordPlain, precomputedPasswordHash) {
     this.assertSourceNotFrozen();
-    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
-    const tokenRecord = this.findPasswordResetTokenByHash(tokenHash);
-    if (!tokenRecord) {
-      return { success: false, error: "Tautan reset kata sandi tidak valid atau telah kedaluwarsa." };
+    this.ensureFreshData();
+    const tokenHash = crypto.createHash("sha256").update(rawToken.trim()).digest("hex");
+    const rawRecord = this.findRawPasswordResetTokenByHash(tokenHash);
+    if (!rawRecord) {
+      return {
+        success: false,
+        errorCode: "RESET_TOKEN_INVALID",
+        error: "Tautan reset kata sandi tidak valid atau tidak ditemukan."
+      };
     }
-    const user = this.findUserById(tokenRecord.userId);
+    if (rawRecord.used) {
+      return {
+        success: false,
+        errorCode: "RESET_TOKEN_USED",
+        error: "Tautan reset kata sandi ini sudah pernah digunakan atau telah digantikan oleh permintaan baru. Silakan ajukan tautan pemulihan baru."
+      };
+    }
+    if (new Date(rawRecord.expiresAt).getTime() <= Date.now()) {
+      return {
+        success: false,
+        errorCode: "RESET_TOKEN_EXPIRED",
+        error: "Tautan reset kata sandi telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan tautan pemulihan baru."
+      };
+    }
+    const user = this.findUserById(rawRecord.userId);
     if (!user) {
-      return { success: false, error: "Pengguna yang terkait dengan token ini tidak ditemukan." };
+      return {
+        success: false,
+        errorCode: "RESET_TOKEN_INVALID",
+        error: "Pengguna yang terkait dengan token ini tidak ditemukan."
+      };
     }
     if (newPasswordPlain.length < 8) {
-      return { success: false, error: "Kata sandi baru minimal harus memiliki panjang 8 karakter." };
+      return {
+        success: false,
+        errorCode: "VALIDATION_ERROR",
+        error: "Kata sandi baru minimal harus memiliki panjang 8 karakter."
+      };
     }
-    tokenRecord.used = true;
-    tokenRecord.usedAt = (/* @__PURE__ */ new Date()).toISOString();
+    rawRecord.used = true;
+    rawRecord.usedAt = (/* @__PURE__ */ new Date()).toISOString();
     user.passwordHash = precomputedPasswordHash || bcrypt.hashSync(newPasswordPlain, 10);
     user.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
     this.deleteUserSessions(user.id);
@@ -13569,8 +13611,14 @@ var JsonTokenRepository = class {
   async createPasswordResetToken(user) {
     return this.getDb().createPasswordResetToken(user);
   }
+  async findPasswordResetTokenByHash(tokenHash) {
+    return this.getDb().findRawPasswordResetTokenByHash(tokenHash);
+  }
   async findValidPasswordResetTokenByHash(tokenHash) {
     return this.getDb().findPasswordResetTokenByHash(tokenHash);
+  }
+  async revokePasswordResetToken(tokenId) {
+    return this.getDb().revokePasswordResetToken(tokenId);
   }
   async resetPasswordWithToken(rawToken, newPasswordPlain, precomputedPasswordHash) {
     const cleanToken = rawToken.trim();
@@ -16094,6 +16142,14 @@ var PostgresTokenRepository = class {
       rethrowPgError(err);
     }
   }
+  async findPasswordResetTokenByHash(tokenHash) {
+    try {
+      const rows = await this.db.select().from(passwordResetTokens).where(eq7(passwordResetTokens.tokenHash, tokenHash)).limit(1);
+      return rows[0] ? mapPasswordResetTokenRow(rows[0]) : void 0;
+    } catch (err) {
+      rethrowPgError(err);
+    }
+  }
   async findValidPasswordResetTokenByHash(tokenHash) {
     try {
       const now = /* @__PURE__ */ new Date();
@@ -16109,22 +16165,47 @@ var PostgresTokenRepository = class {
       rethrowPgError(err);
     }
   }
+  async revokePasswordResetToken(tokenId) {
+    try {
+      const now = /* @__PURE__ */ new Date();
+      const updated = await this.db.update(passwordResetTokens).set({ used: true, usedAt: now }).where(and6(eq7(passwordResetTokens.id, tokenId), eq7(passwordResetTokens.used, false))).returning({ id: passwordResetTokens.id });
+      return updated.length > 0;
+    } catch (err) {
+      rethrowPgError(err);
+    }
+  }
   async resetPasswordWithToken(rawToken, newPasswordPlain, precomputedPasswordHash) {
     try {
       if (newPasswordPlain.length < 8) {
         return {
           success: false,
+          errorCode: "VALIDATION_ERROR",
           error: "Kata sandi baru minimal harus memiliki panjang 8 karakter."
         };
       }
       const tokenHash = crypto13.createHash("sha256").update(rawToken.trim()).digest("hex");
       let newHash = precomputedPasswordHash;
       if (!newHash) {
-        const preCheck = await this.findValidPasswordResetTokenByHash(tokenHash);
+        const preCheck = await this.findPasswordResetTokenByHash(tokenHash);
         if (!preCheck) {
           return {
             success: false,
-            error: "Tautan reset kata sandi tidak valid atau telah kedaluwarsa."
+            errorCode: "RESET_TOKEN_INVALID",
+            error: "Tautan reset kata sandi tidak valid atau tidak ditemukan."
+          };
+        }
+        if (preCheck.used) {
+          return {
+            success: false,
+            errorCode: "RESET_TOKEN_USED",
+            error: "Tautan reset kata sandi ini sudah pernah digunakan atau telah digantikan oleh permintaan baru. Silakan ajukan tautan pemulihan baru."
+          };
+        }
+        if (new Date(preCheck.expiresAt).getTime() <= Date.now()) {
+          return {
+            success: false,
+            errorCode: "RESET_TOKEN_EXPIRED",
+            error: "Tautan reset kata sandi telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan tautan pemulihan baru."
           };
         }
         newHash = await bcrypt3.hash(newPasswordPlain, 10);
@@ -16140,15 +16221,33 @@ var PostgresTokenRepository = class {
         ).returning();
         const tokenRecord = consumedRows[0];
         if (!tokenRecord) {
+          const existingRows = await tx.select().from(passwordResetTokens).where(eq7(passwordResetTokens.tokenHash, tokenHash)).limit(1);
+          const existing = existingRows[0];
+          if (!existing) {
+            return {
+              success: false,
+              errorCode: "RESET_TOKEN_INVALID",
+              error: "Tautan reset kata sandi tidak valid atau tidak ditemukan."
+            };
+          }
+          if (existing.used) {
+            return {
+              success: false,
+              errorCode: "RESET_TOKEN_USED",
+              error: "Tautan reset kata sandi ini sudah pernah digunakan atau telah digantikan oleh permintaan baru. Silakan ajukan tautan pemulihan baru."
+            };
+          }
           return {
             success: false,
-            error: "Tautan reset kata sandi tidak valid atau telah kedaluwarsa."
+            errorCode: "RESET_TOKEN_EXPIRED",
+            error: "Tautan reset kata sandi telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan tautan pemulihan baru."
           };
         }
         const [updatedUser] = await tx.update(users).set({ passwordHash: newHash, updatedAt: now }).where(eq7(users.id, tokenRecord.userId)).returning();
         if (!updatedUser) {
           return {
             success: false,
+            errorCode: "RESET_TOKEN_INVALID",
             error: "Pengguna yang terkait dengan token ini tidak ditemukan."
           };
         }
@@ -17788,6 +17887,36 @@ function resolveSmtpPort(rawPort) {
   }
   return parsed;
 }
+function getSmtpStatus(env = process.env) {
+  const hostConfigured = Boolean(env.SMTP_HOST?.trim());
+  const portConfigured = Boolean(env.SMTP_PORT?.trim());
+  const userConfigured = Boolean(env.SMTP_USER?.trim());
+  const passConfigured = Boolean(env.SMTP_PASS?.trim());
+  const fromConfigured = Boolean(env.SMTP_FROM?.trim());
+  const publicAppUrlConfigured = Boolean(env.PUBLIC_APP_URL?.trim());
+  const appBaseUrlConfigured = Boolean(env.PUBLIC_APP_URL?.trim() || env.APP_URL?.trim());
+  const csrfAllowedOriginsConfigured = Boolean(env.CSRF_ALLOWED_ORIGINS?.trim());
+  const port = resolveSmtpPort(env.SMTP_PORT);
+  const secure = port === 465;
+  const requireTLS = !secure;
+  const configured = hostConfigured && userConfigured && passConfigured;
+  return {
+    state: configured ? "SMTP_CONFIGURED" : "SMTP_SIMULATED",
+    configured,
+    hostConfigured,
+    portConfigured,
+    port,
+    secure,
+    requireTLS,
+    userConfigured,
+    passConfigured,
+    fromConfigured,
+    publicAppUrlConfigured,
+    appBaseUrlConfigured,
+    csrfAllowedOriginsConfigured,
+    emailDeliveryConfirmed: false
+  };
+}
 function getTransporter() {
   const host = process.env.SMTP_HOST?.trim();
   const port = resolveSmtpPort(process.env.SMTP_PORT);
@@ -17812,12 +17941,25 @@ function getTransporter() {
   }
   return null;
 }
+function isProductionEnvironment() {
+  return process.env.NODE_ENV?.trim().toLowerCase() === "production";
+}
+function closeTransporterSafely(transporter) {
+  if (!transporter) return;
+  const closable = transporter;
+  if (typeof closable.close === "function") {
+    try {
+      closable.close();
+    } catch {
+    }
+  }
+}
 async function sendPasswordResetEmail({
   to,
   name,
   resetUrl
 }) {
-  const from = process.env.SMTP_FROM || '"CodePath Security" <no-reply@codepath.id>';
+  const from = process.env.SMTP_FROM?.trim() || '"CodePath Security" <no-reply@codepath.id>';
   const subject = "Atur Ulang Kata Sandi Akun CodePath Anda";
   const safeName = escapeHtml(name);
   const safeResetHref = sanitizeHrefUrl(resetUrl);
@@ -17902,7 +18044,25 @@ Jika Anda tidak meminta pengaturan ulang ini, abaikan pesan ini.`;
         text: text2,
         html
       });
-      return { success: true, simulated: false, messageId: info.messageId, targetUrl: resetUrl };
+      const rejected = Array.isArray(info?.rejected) ? info.rejected : [];
+      const accepted = Array.isArray(info?.accepted) ? info.accepted : [];
+      if (rejected.length > 0 && accepted.length === 0) {
+        console.error("[EmailService] SMTP rejected password reset recipient.");
+        return {
+          success: false,
+          simulated: false,
+          deliveryState: "SMTP_FAILED",
+          error: "SMTP recipient rejected",
+          targetUrl: resetUrl
+        };
+      }
+      return {
+        success: true,
+        simulated: false,
+        deliveryState: "SMTP_ACCEPTED",
+        messageId: info?.messageId,
+        targetUrl: resetUrl
+      };
     } catch (err) {
       console.error(
         "[EmailService] SMTP error sending password reset:",
@@ -17911,19 +18071,35 @@ Jika Anda tidak meminta pengaturan ulang ini, abaikan pesan ini.`;
       return {
         success: false,
         simulated: false,
+        deliveryState: "SMTP_FAILED",
         error: "SMTP delivery failed",
         targetUrl: resetUrl
       };
+    } finally {
+      closeTransporterSafely(transporter);
     }
   }
+  if (isProductionEnvironment()) {
+    console.error(
+      "[EmailService] SMTP is not configured in production; refusing simulated password reset email."
+    );
+    return {
+      success: false,
+      simulated: false,
+      deliveryState: "SMTP_FAILED",
+      error: "SMTP is not configured in production",
+      targetUrl: resetUrl
+    };
+  }
   console.log("[EmailService] Simulated password reset email queued (SMTP not configured; token redacted).");
-  return { success: true, simulated: true, targetUrl: resetUrl };
+  return { success: true, simulated: true, deliveryState: "SMTP_SIMULATED", targetUrl: resetUrl };
 }
 
 // src/backend/services/auth.service.ts
 var MIN_PASSWORD_LENGTH = 8;
 var MAX_PASSWORD_LENGTH = 128;
 var BCRYPT_SALT_ROUNDS = 10;
+var BCRYPT_HASH_PATTERN = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 var DUMMY_PASSWORD_HASH = "$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 function isAdminOrSuperAdmin(user) {
   if (!user) return false;
@@ -18150,7 +18326,8 @@ var AuthService = class {
       });
       throw domainHttpError(401, "Email atau kata sandi tidak sesuai.");
     }
-    const isMatch = await bcrypt4.compare(password, user.passwordHash);
+    const hasValidBcryptHash = typeof user.passwordHash === "string" && BCRYPT_HASH_PATTERN.test(user.passwordHash);
+    const isMatch = hasValidBcryptHash ? await bcrypt4.compare(password, user.passwordHash) : (await bcrypt4.compare(password, DUMMY_PASSWORD_HASH), false);
     if (!isMatch) {
       await repos.rateLimits.recordFailedLogin(cleanEmail);
       await this.recordAuthActivitySafe({
@@ -18389,6 +18566,18 @@ var AuthService = class {
     if (cleanEmail.length > VARCHAR_LIMITS.USER_EMAIL) {
       throw domainHttpError(400, `Alamat email maksimal ${VARCHAR_LIMITS.USER_EMAIL} karakter.`);
     }
+    const isProduction = process.env.NODE_ENV?.trim().toLowerCase() === "production";
+    const smtpStatus = getSmtpStatus();
+    if (isProduction && !smtpStatus.configured) {
+      console.error(
+        "[AuthService] Password reset blocked: SMTP credentials are not configured in production."
+      );
+      throw domainHttpError(
+        503,
+        "Layanan email pemulihan kata sandi belum dikonfigurasi pada server ini. Silakan hubungi administrator CodePath.",
+        "SMTP_NOT_CONFIGURED"
+      );
+    }
     const repos = this.getRepos();
     const rateResult = await repos.rateLimits.consumeForgotPasswordAttempt(cleanEmail);
     if (!rateResult.allowed) {
@@ -18402,41 +18591,93 @@ var AuthService = class {
     }
     const user = await repos.users.findByEmail(cleanEmail);
     if (user && user.status !== "INACTIVE") {
-      const { rawToken } = await repos.tokens.createPasswordResetToken(user);
+      const { rawToken, record } = await repos.tokens.createPasswordResetToken(user);
       const resetUrl = `${baseUrl}/?view=reset-password&token=${rawToken}`;
-      sendPasswordResetEmail({
-        to: user.email,
-        name: user.name,
-        resetUrl
-      }).then((emailResult) => {
-        if (!emailResult.success) {
-          console.error(
-            "[API] Password reset email delivery failed:",
-            sanitizeEmailErrorMessage(emailResult.error || "SMTP delivery failed")
-          );
-        }
-      }).catch(
-        (err) => console.error(
+      let emailResult;
+      try {
+        emailResult = await sendPasswordResetEmail({
+          to: user.email,
+          name: user.name,
+          resetUrl
+        });
+      } catch (err) {
+        console.error(
           "[API] Failed to deliver password reset email:",
           sanitizeEmailErrorMessage(err)
-        )
-      );
+        );
+        emailResult = {
+          success: false,
+          simulated: false,
+          deliveryState: "SMTP_FAILED",
+          error: "SMTP delivery failed"
+        };
+      }
+      if (!emailResult.success) {
+        console.error(
+          "[API] Password reset email delivery failed:",
+          sanitizeEmailErrorMessage(emailResult.error || "SMTP delivery failed")
+        );
+        try {
+          await repos.tokens.revokePasswordResetToken(record.id);
+        } catch (revokeErr) {
+          console.warn(
+            "[AuthService] Gagal mencabut token reset yang gagal terkirim (non-blocking):",
+            sanitizePostgresErrorMessage(revokeErr)
+          );
+        }
+        const failMessage = "Pengiriman email pemulihan kata sandi gagal melalui layanan SMTP. Silakan coba beberapa saat lagi atau hubungi administrator.";
+        return {
+          success: false,
+          deliveryStatus: "SMTP_FAILED",
+          error: failMessage,
+          message: failMessage
+        };
+      }
+    }
+    const genericMessage = "Jika alamat email terdaftar di sistem CodePath, instruksi dan tautan pemulihan kata sandi telah dikirimkan ke kotak masuk email Anda.";
+    if (!smtpStatus.configured) {
+      return {
+        success: true,
+        simulated: true,
+        deliveryStatus: "SMTP_SIMULATED",
+        message: genericMessage
+      };
     }
     return {
       success: true,
-      message: "Jika alamat email terdaftar di sistem CodePath, instruksi dan tautan pemulihan kata sandi telah dikirimkan ke kotak masuk email Anda."
+      deliveryStatus: "PROCESSED",
+      message: genericMessage
     };
   }
   async validatePasswordResetToken(token) {
     if (!token || typeof token !== "string" || token.trim().length < 32) {
-      throw domainHttpError(400, "Format token pemulihan tidak valid.");
+      throw domainHttpError(
+        400,
+        "Format tautan pemulihan kata sandi tidak valid. Silakan ajukan permohonan baru.",
+        "RESET_TOKEN_INVALID"
+      );
     }
     const tokenHash = crypto16.createHash("sha256").update(token.trim()).digest("hex");
-    const tokenRecord = await this.getRepos().tokens.findValidPasswordResetTokenByHash(tokenHash);
+    const tokenRecord = await this.getRepos().tokens.findPasswordResetTokenByHash(tokenHash);
     if (!tokenRecord) {
       throw domainHttpError(
         400,
-        "Tautan reset kata sandi tidak valid atau telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan permohonan baru."
+        "Tautan reset kata sandi tidak valid atau tidak ditemukan. Silakan ajukan permohonan baru.",
+        "RESET_TOKEN_INVALID"
+      );
+    }
+    if (tokenRecord.used) {
+      throw domainHttpError(
+        400,
+        "Tautan reset kata sandi ini sudah pernah digunakan atau telah digantikan oleh permintaan baru. Silakan ajukan tautan pemulihan baru.",
+        "RESET_TOKEN_USED"
+      );
+    }
+    if (new Date(tokenRecord.expiresAt).getTime() <= Date.now()) {
+      throw domainHttpError(
+        400,
+        "Tautan reset kata sandi telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan tautan pemulihan baru.",
+        "RESET_TOKEN_EXPIRED"
       );
     }
     return {
@@ -18447,25 +18688,48 @@ var AuthService = class {
   async resetPassword(input) {
     const { token, password, confirmPassword } = input;
     if (!token || typeof token !== "string" || token.trim().length < 32) {
-      throw domainHttpError(400, "Token reset kata sandi tidak valid.");
+      throw domainHttpError(400, "Token reset kata sandi tidak valid.", "RESET_TOKEN_INVALID");
     }
     if (!password || typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
       throw domainHttpError(
         400,
-        `Kata sandi baru minimal ${MIN_PASSWORD_LENGTH} karakter demi standar keamanan.`
+        `Kata sandi baru minimal ${MIN_PASSWORD_LENGTH} karakter demi standar keamanan.`,
+        "VALIDATION_ERROR"
       );
     }
     if (password.length > MAX_PASSWORD_LENGTH) {
-      throw domainHttpError(400, `Kata sandi baru maksimal ${MAX_PASSWORD_LENGTH} karakter.`);
+      throw domainHttpError(
+        400,
+        `Kata sandi baru maksimal ${MAX_PASSWORD_LENGTH} karakter.`,
+        "VALIDATION_ERROR"
+      );
     }
     if (password !== confirmPassword) {
-      throw domainHttpError(400, "Konfirmasi kata sandi baru tidak cocok.");
+      throw domainHttpError(400, "Konfirmasi kata sandi baru tidak cocok.", "VALIDATION_ERROR");
     }
     const cleanToken = token.trim();
     const tokenHash = crypto16.createHash("sha256").update(cleanToken).digest("hex");
-    const preCheck = await this.getRepos().tokens.findValidPasswordResetTokenByHash(tokenHash);
+    const preCheck = await this.getRepos().tokens.findPasswordResetTokenByHash(tokenHash);
     if (!preCheck) {
-      throw domainHttpError(400, "Tautan reset kata sandi tidak valid atau telah kedaluwarsa.");
+      throw domainHttpError(
+        400,
+        "Tautan reset kata sandi tidak valid atau tidak ditemukan.",
+        "RESET_TOKEN_INVALID"
+      );
+    }
+    if (preCheck.used) {
+      throw domainHttpError(
+        400,
+        "Tautan reset kata sandi ini sudah pernah digunakan atau telah digantikan oleh permintaan baru. Silakan ajukan tautan pemulihan baru.",
+        "RESET_TOKEN_USED"
+      );
+    }
+    if (new Date(preCheck.expiresAt).getTime() <= Date.now()) {
+      throw domainHttpError(
+        400,
+        "Tautan reset kata sandi telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan tautan pemulihan baru.",
+        "RESET_TOKEN_EXPIRED"
+      );
     }
     const passwordHash = await bcrypt4.hash(password, BCRYPT_SALT_ROUNDS);
     const result = await this.getRepos().runInTransaction(
@@ -18473,7 +18737,11 @@ var AuthService = class {
       async (repos) => repos.tokens.resetPasswordWithToken(cleanToken, password, passwordHash)
     );
     if (!result.success || !result.user) {
-      throw domainHttpError(400, result.error || "Gagal mengatur ulang kata sandi.");
+      throw domainHttpError(
+        400,
+        result.error || "Gagal mengatur ulang kata sandi.",
+        result.errorCode || "RESET_TOKEN_INVALID"
+      );
     }
     return {
       success: true,
@@ -18536,6 +18804,38 @@ var AuthService = class {
 };
 
 // src/backend/services/companion-shop.service.ts
+var SKIN_PALETTE_MAP = {
+  default: {
+    furColor: "#E3A871",
+    snoutColor: "#BF8255",
+    bellyColor: "#E8B584",
+    earColor: "#E3A871"
+  },
+  skin_golden: {
+    furColor: "#E5A93C",
+    snoutColor: "#C2821E",
+    bellyColor: "#F2C97D",
+    earColor: "#E5A93C"
+  },
+  skin_mocha: {
+    furColor: "#6F4E37",
+    snoutColor: "#4E3422",
+    bellyColor: "#9C7A62",
+    earColor: "#6F4E37"
+  },
+  skin_matcha: {
+    furColor: "#8BA688",
+    snoutColor: "#627C60",
+    bellyColor: "#B5CBB2",
+    earColor: "#8BA688"
+  },
+  skin_albino: {
+    furColor: "#F4ECE1",
+    snoutColor: "#D9CBB8",
+    bellyColor: "#FFFDF8",
+    earColor: "#F4ECE1"
+  }
+};
 var CompanionShopService = class {
   constructor(getRepos) {
     this.getRepos = getRepos;
@@ -18559,7 +18859,9 @@ var CompanionShopService = class {
     if (animationPreference !== void 0 && (typeof animationPreference !== "string" || !VALID_ANIMATION_PREFERENCES.includes(animationPreference))) {
       throw domainHttpError(400, "Preferensi animasi tidak valid.", "INVALID_ENUM_VALUE");
     }
+    const repos = this.getRepos();
     let sanitizedAppearance;
+    let resolvedSkinAction = null;
     if (appearanceSettings !== void 0) {
       if (typeof appearanceSettings !== "object" || appearanceSettings === null || Array.isArray(appearanceSettings)) {
         throw domainHttpError(400, "Format appearanceSettings tidak valid.");
@@ -18574,6 +18876,38 @@ var CompanionShopService = class {
         }
       }
       sanitizedAppearance = {};
+      if (rawObj.skinId !== void 0) {
+        if (typeof rawObj.skinId !== "string" || !skinIdRegex.test(rawObj.skinId)) {
+          throw domainHttpError(400, "Format skinId tidak valid.");
+        }
+        const requestedSkinId = rawObj.skinId.trim();
+        if (requestedSkinId === "default") {
+          sanitizedAppearance.skinId = "default";
+          Object.assign(sanitizedAppearance, SKIN_PALETTE_MAP.default);
+          resolvedSkinAction = { type: "default" };
+        } else {
+          const [ownedItems, catalog] = await Promise.all([
+            repos.companion.getUserAccessories(userId),
+            repos.companion.getAccessoryCatalog(false)
+          ]);
+          const ownedIds = new Set(ownedItems.map((item) => item.accessoryId));
+          const matchingSkin = catalog.find(
+            (item) => item.slot === "skin" && item.assetReference === requestedSkinId
+          );
+          if (!matchingSkin || !ownedIds.has(matchingSkin.id)) {
+            throw domainHttpError(
+              403,
+              "Kamu belum memiliki corak bulu ini. Beli terlebih dahulu di Toko Aksesoris."
+            );
+          }
+          sanitizedAppearance.skinId = requestedSkinId;
+          const palette = SKIN_PALETTE_MAP[requestedSkinId];
+          if (palette) {
+            Object.assign(sanitizedAppearance, palette);
+          }
+          resolvedSkinAction = { type: "equip", accessoryId: matchingSkin.id };
+        }
+      }
       for (const colorKey of ["furColor", "snoutColor", "bellyColor", "earColor"]) {
         if (rawObj[colorKey] !== void 0) {
           if (typeof rawObj[colorKey] !== "string" || !hexColorRegex.test(rawObj[colorKey])) {
@@ -18582,14 +18916,13 @@ var CompanionShopService = class {
           sanitizedAppearance[colorKey] = rawObj[colorKey];
         }
       }
-      if (rawObj.skinId !== void 0) {
-        if (typeof rawObj.skinId !== "string" || !skinIdRegex.test(rawObj.skinId)) {
-          throw domainHttpError(400, "Format skinId tidak valid.");
-        }
-        sanitizedAppearance.skinId = rawObj.skinId;
-      }
     }
-    const updatedProfile = await this.getRepos().companion.updateCapybaraProfile(userId, {
+    if (resolvedSkinAction?.type === "default") {
+      await repos.companion.unequipAccessory(userId, "skin");
+    } else if (resolvedSkinAction?.type === "equip") {
+      await repos.companion.equipAccessory(userId, resolvedSkinAction.accessoryId);
+    }
+    const updatedProfile = await repos.companion.updateCapybaraProfile(userId, {
       ...typeof name === "string" && { name: name.trim() },
       ...defaultExpression !== void 0 && {
         defaultExpression
@@ -18601,8 +18934,10 @@ var CompanionShopService = class {
         appearanceSettings: sanitizedAppearance
       }
     });
+    const equipped = await repos.companion.getEquippedMap(userId);
     return {
       profile: updatedProfile,
+      equipped,
       message: "Profil Capybara berhasil diperbarui!"
     };
   }
@@ -18823,33 +19158,121 @@ var CurriculumService = class {
     const parentModule = await repos.curriculum.getModuleById(lesson.moduleId);
     let prevLesson = null;
     let nextLesson = null;
+    let learningPathSlug = null;
+    let moduleQuiz = null;
     if (parentModule) {
-      const siblingLessons = await repos.curriculum.getLessonsByModuleId(parentModule.id, !isAdmin);
-      const currentIndex = siblingLessons.findIndex((l) => l.id === lesson.id);
+      const [pathModules, allPaths, moduleQuestions] = await Promise.all([
+        repos.curriculum.getModulesByPathId(parentModule.learningPathId, !isAdmin),
+        repos.curriculum.getLearningPaths(!isAdmin),
+        repos.challenges.getQuestionsByModuleId(parentModule.id, !isAdmin)
+      ]);
+      const parentPath = allPaths.find((p) => p.id === parentModule.learningPathId);
+      learningPathSlug = parentPath?.slug ?? null;
+      const sortedModules = [...pathModules].sort((a, b) => a.orderIndex - b.orderIndex);
+      const pathModuleIds = sortedModules.map((m) => m.id);
+      const allPathLessons = await repos.curriculum.getLessonsByModuleIds(pathModuleIds, !isAdmin);
+      const lessonsByMod = /* @__PURE__ */ new Map();
+      for (const item of allPathLessons) {
+        const list = lessonsByMod.get(item.moduleId);
+        if (list) list.push(item);
+        else lessonsByMod.set(item.moduleId, [item]);
+      }
+      const orderedPathLessons = [];
+      for (const mod of sortedModules) {
+        const modLessons = (lessonsByMod.get(mod.id) ?? []).sort(
+          (a, b) => a.orderIndex - b.orderIndex
+        );
+        orderedPathLessons.push(...modLessons);
+      }
+      const currentIndex = orderedPathLessons.findIndex((l) => l.id === lesson.id);
       if (currentIndex > 0) {
         prevLesson = {
-          id: siblingLessons[currentIndex - 1].id,
-          title: siblingLessons[currentIndex - 1].title
+          id: orderedPathLessons[currentIndex - 1].id,
+          title: orderedPathLessons[currentIndex - 1].title
         };
       }
-      if (currentIndex >= 0 && currentIndex < siblingLessons.length - 1) {
+      if (currentIndex >= 0 && currentIndex < orderedPathLessons.length - 1) {
         nextLesson = {
-          id: siblingLessons[currentIndex + 1].id,
-          title: siblingLessons[currentIndex + 1].title
+          id: orderedPathLessons[currentIndex + 1].id,
+          title: orderedPathLessons[currentIndex + 1].title
+        };
+      }
+      if (moduleQuestions.length > 0) {
+        let passed = false;
+        let bestScorePercentage = null;
+        if (user) {
+          const attempts = await repos.challenges.getQuizAttemptsByUserId(user.id);
+          const modAttempts = attempts.filter((a) => a.moduleId === parentModule.id);
+          for (const attempt of modAttempts) {
+            if (attempt.passed) passed = true;
+            if (bestScorePercentage === null || attempt.scorePercentage > bestScorePercentage) {
+              bestScorePercentage = attempt.scorePercentage;
+            }
+          }
+        }
+        moduleQuiz = {
+          moduleId: parentModule.id,
+          hasQuiz: true,
+          passed,
+          bestScorePercentage
         };
       }
     }
     let progress = null;
+    const challengeSubmissions = {};
     if (user) {
       progress = await repos.progress.getLessonProgress(user.id, lesson.id) || {
         status: "NOT_STARTED"
       };
+      if (challenges2.length > 0) {
+        const challengeIdSet = new Set(challenges2.map((c) => c.id));
+        const userSubmissions = await repos.challenges.getSubmissionsByUserId(user.id);
+        const bestByChallenge = /* @__PURE__ */ new Map();
+        for (const sub of userSubmissions) {
+          if (!challengeIdSet.has(sub.challengeId)) continue;
+          const existing = bestByChallenge.get(sub.challengeId);
+          if (!existing) {
+            bestByChallenge.set(sub.challengeId, sub);
+            continue;
+          }
+          if (existing.status === "ACCEPTED" && sub.status !== "ACCEPTED") {
+            continue;
+          }
+          if (sub.status === "ACCEPTED" && existing.status !== "ACCEPTED") {
+            bestByChallenge.set(sub.challengeId, sub);
+            continue;
+          }
+          if (new Date(sub.submittedAt).getTime() >= new Date(existing.submittedAt).getTime()) {
+            bestByChallenge.set(sub.challengeId, sub);
+          }
+        }
+        for (const [challengeId, sub] of bestByChallenge.entries()) {
+          let explanation;
+          if (sub.status === "ACCEPTED") {
+            const ansDoc = await repos.challenges.getChallengeAnswerForEvaluation(challengeId);
+            explanation = ansDoc?.explanation;
+          }
+          challengeSubmissions[challengeId] = {
+            id: sub.id,
+            challengeId: sub.challengeId,
+            answer: sub.answer,
+            status: sub.status,
+            score: sub.score,
+            feedback: sub.feedback,
+            ...explanation ? { explanation } : {},
+            submittedAt: sub.submittedAt
+          };
+        }
+      }
     }
     return {
       lesson,
       module: parentModule,
+      learningPathSlug,
       blocks,
       challenges: challenges2,
+      challengeSubmissions,
+      moduleQuiz,
       prevLesson,
       nextLesson,
       progress
@@ -18906,31 +19329,109 @@ var CurriculumService = class {
   }
   async getStudentProgressDashboard(userId) {
     const repos = this.getRepos();
-    const progresses = await repos.progress.getUserAllProgress(userId);
-    const submissions2 = await repos.challenges.getSubmissionsByUserId(userId);
-    const completedLessons = progresses.filter((p) => p.status === "COMPLETED");
-    const publishedLessons = (await repos.curriculum.getAllLessons()).filter(
-      (l) => l.status === "PUBLISHED"
+    const [progresses, submissions2, allPaths, allModules, allLessons] = await Promise.all([
+      repos.progress.getUserAllProgress(userId),
+      repos.challenges.getSubmissionsByUserId(userId),
+      repos.curriculum.getLearningPaths(true),
+      repos.curriculum.getAllModules(true),
+      repos.curriculum.getAllLessons()
+    ]);
+    const publishedLessons = allLessons.filter((l) => l.status === "PUBLISHED");
+    const publishedLessonById = new Map(publishedLessons.map((l) => [l.id, l]));
+    const sortedPaths = [...allPaths].sort((a, b) => a.orderIndex - b.orderIndex);
+    const modulesByPath = /* @__PURE__ */ new Map();
+    for (const mod of allModules) {
+      const list = modulesByPath.get(mod.learningPathId);
+      if (list) list.push(mod);
+      else modulesByPath.set(mod.learningPathId, [mod]);
+    }
+    const lessonsByMod = /* @__PURE__ */ new Map();
+    for (const les of publishedLessons) {
+      const list = lessonsByMod.get(les.moduleId);
+      if (list) list.push(les);
+      else lessonsByMod.set(les.moduleId, [les]);
+    }
+    const orderedPublishedLessons = [];
+    const lessonPathIdMap = /* @__PURE__ */ new Map();
+    for (const p of sortedPaths) {
+      const mods = (modulesByPath.get(p.id) ?? []).sort((a, b) => a.orderIndex - b.orderIndex);
+      for (const m of mods) {
+        const modLessons = (lessonsByMod.get(m.id) ?? []).sort(
+          (a, b) => a.orderIndex - b.orderIndex
+        );
+        for (const les of modLessons) {
+          orderedPublishedLessons.push(les);
+          lessonPathIdMap.set(les.id, p.id);
+        }
+      }
+    }
+    const seenLessonIds = new Set(orderedPublishedLessons.map((l) => l.id));
+    for (const les of publishedLessons) {
+      if (!seenLessonIds.has(les.id)) {
+        orderedPublishedLessons.push(les);
+      }
+    }
+    const completedLessonIds = new Set(
+      progresses.filter((p) => p.status === "COMPLETED" && publishedLessonById.has(p.lessonId)).map((p) => p.lessonId)
     );
-    const totalPoints = submissions2.filter((s) => s.status === "ACCEPTED").reduce((acc, curr) => acc + curr.score, 0);
+    const bestScoreByChallenge = /* @__PURE__ */ new Map();
+    for (const sub of submissions2) {
+      if (sub.status !== "ACCEPTED") continue;
+      const prev = bestScoreByChallenge.get(sub.challengeId) ?? 0;
+      if (sub.score > prev) {
+        bestScoreByChallenge.set(sub.challengeId, sub.score);
+      } else if (!bestScoreByChallenge.has(sub.challengeId)) {
+        bestScoreByChallenge.set(sub.challengeId, sub.score);
+      }
+    }
+    let totalPoints = 0;
+    for (const score of bestScoreByChallenge.values()) {
+      totalPoints += score;
+    }
     let lastLesson = null;
     if (progresses.length > 0) {
       const sortedProg = [...progresses].sort(
         (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
       );
-      lastLesson = await repos.curriculum.getLessonById(sortedProg[0].lessonId) || null;
+      const latestInProgress = sortedProg.find(
+        (p) => p.status === "IN_PROGRESS" && publishedLessonById.has(p.lessonId)
+      );
+      if (latestInProgress) {
+        lastLesson = publishedLessonById.get(latestInProgress.lessonId) || null;
+      }
+      if (!lastLesson) {
+        const latestCompleted = sortedProg.find(
+          (p) => p.status === "COMPLETED" && publishedLessonById.has(p.lessonId)
+        );
+        if (latestCompleted) {
+          const completedPathId = lessonPathIdMap.get(latestCompleted.lessonId);
+          const completedIdx = orderedPublishedLessons.findIndex(
+            (l) => l.id === latestCompleted.lessonId
+          );
+          if (completedIdx >= 0 && completedPathId) {
+            lastLesson = orderedPublishedLessons.slice(completedIdx + 1).find(
+              (l) => lessonPathIdMap.get(l.id) === completedPathId && !completedLessonIds.has(l.id)
+            ) || orderedPublishedLessons.find(
+              (l) => lessonPathIdMap.get(l.id) === completedPathId && !completedLessonIds.has(l.id)
+            ) || null;
+          }
+          if (!lastLesson) {
+            lastLesson = orderedPublishedLessons.find((l) => !completedLessonIds.has(l.id)) || publishedLessonById.get(latestCompleted.lessonId) || null;
+          }
+        }
+      }
     }
-    if (!lastLesson && publishedLessons.length > 0) {
-      lastLesson = publishedLessons[0];
+    if (!lastLesson && orderedPublishedLessons.length > 0) {
+      lastLesson = orderedPublishedLessons.find((l) => !completedLessonIds.has(l.id)) || orderedPublishedLessons[0];
     }
     return {
       progresses,
       stats: {
-        completedLessonsCount: completedLessons.length,
+        completedLessonsCount: completedLessonIds.size,
         totalPublishedLessons: publishedLessons.length,
         totalPoints,
-        completedChallengesCount: submissions2.filter((s) => s.status === "ACCEPTED").length,
-        overallProgressPercentage: publishedLessons.length > 0 ? Math.round(completedLessons.length / publishedLessons.length * 100) : 0
+        completedChallengesCount: bestScoreByChallenge.size,
+        overallProgressPercentage: publishedLessons.length > 0 ? Math.round(completedLessonIds.size / publishedLessons.length * 100) : 0
       },
       lastLesson
     };
@@ -18959,9 +19460,37 @@ var CurriculumService = class {
       ...q,
       options: optionsByChallengeId.get(q.id) ?? []
     }));
+    let previousAttempt = null;
+    let hasPassed = false;
+    let bestScorePercentage = null;
+    if (user) {
+      const attempts = await repos.challenges.getQuizAttemptsByUserId(user.id);
+      const modAttempts = attempts.filter((a) => a.moduleId === mod.id).sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      if (modAttempts.length > 0) {
+        const passedAttempts = modAttempts.filter((a) => a.passed);
+        if (passedAttempts.length > 0) {
+          hasPassed = true;
+          previousAttempt = passedAttempts.reduce(
+            (best, curr) => curr.scorePercentage > best.scorePercentage ? curr : best
+          );
+          bestScorePercentage = previousAttempt.scorePercentage;
+        } else {
+          previousAttempt = modAttempts[0];
+          bestScorePercentage = modAttempts.reduce(
+            (best, curr) => Math.max(best, curr.scorePercentage),
+            0
+          );
+        }
+      }
+    }
     return {
       module: mod,
-      questions
+      questions,
+      hasPassed,
+      bestScorePercentage,
+      previousAttempt
     };
   }
   async getUserQuizAttempts(userId) {
@@ -21485,7 +22014,20 @@ var EvaluationService = class {
         }
       }
       const allSubs = await txRepos.challenges.getSubmissionsByUserId(userId);
-      const totalPoints = allSubs.filter((s) => s.status === "ACCEPTED").reduce((a, c) => a + c.score, 0);
+      const bestScoreByChallenge = /* @__PURE__ */ new Map();
+      for (const s of allSubs) {
+        if (s.status !== "ACCEPTED") continue;
+        const prev = bestScoreByChallenge.get(s.challengeId) ?? 0;
+        if (s.score > prev) {
+          bestScoreByChallenge.set(s.challengeId, s.score);
+        } else if (!bestScoreByChallenge.has(s.challengeId)) {
+          bestScoreByChallenge.set(s.challengeId, s.score);
+        }
+      }
+      let totalPoints = 0;
+      for (const score of bestScoreByChallenge.values()) {
+        totalPoints += score;
+      }
       if (totalPoints >= 100) {
         if (await txRepos.progress.unlockBadge(userId, "XP_CENTURION")) {
           newlyUnlockedBadges.push("Centurion Kode (100+ XP)");
@@ -21742,12 +22284,15 @@ function isLocalhostHost(hostname) {
   return lower === "localhost" || lower === "127.0.0.1" || lower === "::1";
 }
 function getAppBaseUrl(req) {
+  const isProduction = process.env.NODE_ENV === "production";
   const rawPublicUrl = process.env.PUBLIC_APP_URL?.trim();
   if (rawPublicUrl) {
     try {
       const parsed = new URL(rawPublicUrl);
       const isLocal = isLocalhostHost(parsed.hostname);
-      if (!isLocal && parsed.protocol !== "https:") {
+      if (isProduction && isLocal) {
+        console.warn("[Security] PUBLIC_APP_URL must not point to localhost in production.");
+      } else if (!isLocal && parsed.protocol !== "https:") {
         console.warn("[Security] PUBLIC_APP_URL must use HTTPS protocol outside localhost.");
       } else {
         return parsed.origin;
@@ -21761,7 +22306,9 @@ function getAppBaseUrl(req) {
     try {
       const parsed = new URL(rawAppUrl);
       const isLocal = isLocalhostHost(parsed.hostname);
-      if (process.env.NODE_ENV === "production" && !isLocal && parsed.protocol !== "https:") {
+      if (isProduction && isLocal) {
+        console.warn("[Security] APP_URL must not point to localhost in production.");
+      } else if (isProduction && !isLocal && parsed.protocol !== "https:") {
         console.warn("[Security] APP_URL must use HTTPS protocol in production.");
       } else if (parsed.protocol === "http:" || parsed.protocol === "https:") {
         return parsed.origin;
@@ -21901,6 +22448,14 @@ function createAuthIpRateLimiters(getRateLimitRepository) {
       message: "Terlalu banyak permintaan pengiriman ulang verifikasi dari alamat IP ini. Silakan coba lagi nanti.",
       getRateLimitRepository,
       keyExtractor: (req) => `public_ip:${extractClientIp(req).trim().toLowerCase().replace(/^::ffff:/i, "")}`
+    }),
+    forgotPasswordIpLimiter: createSharedEndpointRateLimiter({
+      scope: "forgot_password",
+      windowMs: 15 * 60 * 1e3,
+      maxRequests: 15,
+      message: "Terlalu banyak permintaan pemulihan kata sandi dari alamat IP ini. Silakan tunggu beberapa menit.",
+      getRateLimitRepository,
+      keyExtractor: (req) => `forgot_ip:${extractClientIp(req).trim().toLowerCase().replace(/^::ffff:/i, "")}`
     })
   };
 }
@@ -21920,7 +22475,8 @@ function createApiRouter(deps = {}) {
     resetPasswordIpLimiter,
     tokenValidateIpLimiter,
     acceptInvitationIpLimiter,
-    resendVerificationPublicIpLimiter
+    resendVerificationPublicIpLimiter,
+    forgotPasswordIpLimiter
   } = createAuthIpRateLimiters(() => resolveRepos().rateLimits);
   const playgroundEvalIpLimiter = createEndpointRateLimiter({
     scope: "playground_eval_ip",
@@ -22017,6 +22573,7 @@ function createApiRouter(deps = {}) {
   });
   apiRouter2.post(
     "/auth/forgot-password",
+    forgotPasswordIpLimiter,
     asyncHandler(async (req, res) => {
       const result = await authService2.requestPasswordReset({
         email: req.body?.email,
@@ -22037,7 +22594,8 @@ function createApiRouter(deps = {}) {
         if (classified && classified.statusCode < 500) {
           return res.status(classified.statusCode).json({
             valid: false,
-            error: classified.message
+            error: classified.message,
+            ...classified.appCode ? { code: classified.appCode } : {}
           });
         }
         throw err;
@@ -22051,6 +22609,7 @@ function createApiRouter(deps = {}) {
       const body = req.body && typeof req.body === "object" ? req.body : {};
       const { token, password, confirmPassword } = body;
       const result = await authService2.resetPassword({ token, password, confirmPassword });
+      res.clearCookie(COOKIE_NAME, getSessionCookieOptions(req, false));
       return res.json(result);
     })
   );

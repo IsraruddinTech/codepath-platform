@@ -70,13 +70,17 @@ function isLocalhostHost(hostname: string): boolean {
 // Helper to determine trusted public origin for links (email verification, password reset, etc.).
 // Never trusts arbitrary X-Forwarded-Host headers (prevents Host Header Injection / password reset poisoning).
 export function getAppBaseUrl(req?: Request): string {
+  const isProduction = process.env.NODE_ENV === 'production';
+
   // 1. Prioritize explicitly configured PUBLIC_APP_URL
   const rawPublicUrl = process.env.PUBLIC_APP_URL?.trim();
   if (rawPublicUrl) {
     try {
       const parsed = new URL(rawPublicUrl);
       const isLocal = isLocalhostHost(parsed.hostname);
-      if (!isLocal && parsed.protocol !== 'https:') {
+      if (isProduction && isLocal) {
+        console.warn('[Security] PUBLIC_APP_URL must not point to localhost in production.');
+      } else if (!isLocal && parsed.protocol !== 'https:') {
         console.warn('[Security] PUBLIC_APP_URL must use HTTPS protocol outside localhost.');
       } else {
         return parsed.origin;
@@ -92,7 +96,9 @@ export function getAppBaseUrl(req?: Request): string {
     try {
       const parsed = new URL(rawAppUrl);
       const isLocal = isLocalhostHost(parsed.hostname);
-      if (process.env.NODE_ENV === 'production' && !isLocal && parsed.protocol !== 'https:') {
+      if (isProduction && isLocal) {
+        console.warn('[Security] APP_URL must not point to localhost in production.');
+      } else if (isProduction && !isLocal && parsed.protocol !== 'https:') {
         console.warn('[Security] APP_URL must use HTTPS protocol in production.');
       } else if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
         return parsed.origin;
@@ -263,6 +269,14 @@ export function createAuthIpRateLimiters(getRateLimitRepository: () => IRateLimi
       getRateLimitRepository,
       keyExtractor: (req) => `public_ip:${extractClientIp(req).trim().toLowerCase().replace(/^::ffff:/i, '')}`,
     }),
+    forgotPasswordIpLimiter: createSharedEndpointRateLimiter({
+      scope: 'forgot_password',
+      windowMs: 15 * 60 * 1000,
+      maxRequests: 15,
+      message: 'Terlalu banyak permintaan pemulihan kata sandi dari alamat IP ini. Silakan tunggu beberapa menit.',
+      getRateLimitRepository,
+      keyExtractor: (req) => `forgot_ip:${extractClientIp(req).trim().toLowerCase().replace(/^::ffff:/i, '')}`,
+    }),
   };
 }
 
@@ -296,6 +310,7 @@ export function createApiRouter(deps: ApiRouterDependencies = {}): express.Route
     tokenValidateIpLimiter,
     acceptInvitationIpLimiter,
     resendVerificationPublicIpLimiter,
+    forgotPasswordIpLimiter,
   } = createAuthIpRateLimiters(() => resolveRepos().rateLimits);
 
   // Option C Hybrid: Playground remains lightweight in-process (40 req/min) to avoid PostgreSQL write amplification
@@ -420,6 +435,7 @@ apiRouter.get('/auth/me', (req: AuthenticatedRequest, res: Response) => {
 
 apiRouter.post(
   '/auth/forgot-password',
+  forgotPasswordIpLimiter,
   asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
     const result = await authService.requestPasswordReset({
       email: req.body?.email,
@@ -442,6 +458,7 @@ apiRouter.get(
         return res.status(classified.statusCode).json({
           valid: false,
           error: classified.message,
+          ...(classified.appCode ? { code: classified.appCode } : {}),
         });
       }
       throw err;
@@ -456,6 +473,8 @@ apiRouter.post(
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const { token, password, confirmPassword } = body;
     const result = await authService.resetPassword({ token, password, confirmPassword });
+    // Ensure any stale browser session cookie is cleared immediately; user must re-authenticate manually.
+    res.clearCookie(COOKIE_NAME, getSessionCookieOptions(req, false));
     return res.json(result);
   })
 );

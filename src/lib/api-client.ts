@@ -384,23 +384,36 @@ class ApiClient {
   }
 
   async forgotPassword(email: string) {
-    return this.request<{ success: boolean; message: string }>('/auth/forgot-password', {
+    return this.request<{
+      success: boolean;
+      message: string;
+      error?: string;
+      simulated?: boolean;
+      deliveryStatus?: 'PROCESSED' | 'SMTP_SIMULATED' | 'SMTP_FAILED' | 'SMTP_NOT_CONFIGURED';
+    }>('/auth/forgot-password', {
       method: 'POST',
       body: JSON.stringify({ email }),
     });
   }
 
   async validateResetToken(token: string) {
-    return this.request<{ valid: boolean; email?: string; error?: string }>(
+    return this.request<{ valid: boolean; email?: string; error?: string; code?: string }>(
       `/auth/reset-password/validate?token=${encodeURIComponent(token)}`
     );
   }
 
   async resetPassword(data: { token: string; password: string; confirmPassword: string }) {
-    return this.request<{ success: boolean; message: string }>('/auth/reset-password', {
+    const res = await this.request<{ success: boolean; message: string }>('/auth/reset-password', {
       method: 'POST',
       body: JSON.stringify(data),
     });
+    if (res.success) {
+      this.setToken(null);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('codepath:session-revoked'));
+      }
+    }
+    return res;
   }
 
   async verifyEmail(token: string) {

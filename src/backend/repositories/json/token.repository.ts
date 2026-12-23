@@ -37,17 +37,32 @@ export class JsonTokenRepository implements ITokenRepository {
     return this.getDb().createPasswordResetToken(user);
   }
 
+  async findPasswordResetTokenByHash(
+    tokenHash: string
+  ): Promise<PasswordResetToken | undefined> {
+    return this.getDb().findRawPasswordResetTokenByHash(tokenHash);
+  }
+
   async findValidPasswordResetTokenByHash(
     tokenHash: string
   ): Promise<PasswordResetToken | undefined> {
     return this.getDb().findPasswordResetTokenByHash(tokenHash);
   }
 
+  async revokePasswordResetToken(tokenId: string): Promise<boolean> {
+    return this.getDb().revokePasswordResetToken(tokenId);
+  }
+
   async resetPasswordWithToken(
     rawToken: string,
     newPasswordPlain: string,
     precomputedPasswordHash?: string
-  ): Promise<{ success: boolean; error?: string; user?: User }> {
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    errorCode?: 'RESET_TOKEN_INVALID' | 'RESET_TOKEN_USED' | 'RESET_TOKEN_EXPIRED' | 'VALIDATION_ERROR';
+    user?: User;
+  }> {
     const cleanToken = rawToken.trim();
     if (precomputedPasswordHash) {
       return this.getDb().resetPasswordWithToken(cleanToken, newPasswordPlain, precomputedPasswordHash);
