@@ -355,3 +355,54 @@ test('computeClearRaraCoords places Rara close to the active trail across all 4 
     }
   }
 });
+
+test('KnowledgeKingdomMap enforces compact centered width, exact 1400:820 aspect ratio, and non-trapping page scroll', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const mapSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/student/KnowledgeKingdomMap.tsx'),
+    'utf8'
+  );
+  const artworkSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/student/KnowledgeKingdomArtwork.tsx'),
+    'utf8'
+  );
+  const viewSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/student/LearningPathsView.tsx'),
+    'utf8'
+  );
+
+  // Priority 1: Compact centered desktop container (max-w-[960px]), tablet 94%, mobile padding 12-16px
+  assert.match(mapSource, /w-full md:w-\[94%\] lg:w-full max-w-\[960px\] mx-auto px-3 sm:px-4/);
+  assert.doesNotMatch(mapSource, /max-w-7xl/);
+
+  // Priority 2 & 3: Exact 1400:820 aspect ratio on tablet/desktop without distorting min-h or scroll-trapping overscroll-contain
+  assert.match(mapSource, /md:aspect-\[1400\/820\]/);
+  assert.doesNotMatch(mapSource, /lg:min-h-\[550px\]/);
+  assert.doesNotMatch(mapSource, /md:min-h-\[430px\]/);
+  assert.doesNotMatch(mapSource, /overscroll-contain/);
+  assert.match(mapSource, /overscroll-auto/);
+  assert.match(mapSource, /overflow-x-auto overflow-y-hidden/);
+
+  // Priority 4: SVG viewBox & preserveAspectRatio locked, all interactive controls preserved
+  assert.match(artworkSource, /viewBox=\{`0 0 \$\{KINGDOM_VIEWBOX\.width\} \$\{KINGDOM_VIEWBOX\.height\}`\}/);
+  assert.match(artworkSource, /preserveAspectRatio="xMidYMid meet"/);
+  for (const testId of [
+    'map-zoom-in-btn',
+    'map-zoom-out-btn',
+    'camera-reset-btn',
+    'camera-overview-btn',
+    'map-rara-guide',
+    'map-rara-bubble',
+    'kingdom-region-info-bar',
+    'compact-region-switcher',
+  ]) {
+    assert.ok(mapSource.includes(testId), `Missing preserved interactive control: ${testId}`);
+  }
+
+  // Priority 6: Below-map LearningPathsView sections remain intact & reachable without scroll-blocking overflow-hidden
+  assert.match(viewSource, /overflow-x-clip/);
+  assert.match(viewSource, /data-testid="learning-paths-directory"/);
+  assert.match(viewSource, /royal-chronicle-section/);
+});
+

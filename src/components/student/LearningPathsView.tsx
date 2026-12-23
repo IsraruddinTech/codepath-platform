@@ -589,7 +589,7 @@ export function LearningPathsView({
       />
 
       {/* STORYBOOK CONTENT COLUMN (Each Section Has One Distinct Purpose) */}
-      <div className="relative z-10 max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-6 sm:pt-8 pb-12 sm:pb-16 space-y-8 sm:space-y-12">
+      <div className="relative z-10 max-w-6xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-5 sm:pt-6 pb-12 sm:pb-16 space-y-8 sm:space-y-10">
         {/* LIVE LEARNING PATHS DIRECTORY (Directly from PostgreSQL GET /api/v1/learning-paths) */}
         <section
           aria-label="Daftar Jalur Belajar CodePath"

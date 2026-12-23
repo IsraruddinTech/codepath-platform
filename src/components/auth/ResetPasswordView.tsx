@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ArrowRight,
+  ArrowLeft,
   ShieldCheck,
   RefreshCw,
   Clock,
@@ -23,6 +24,22 @@ interface ResetPasswordViewProps {
   onSuccess: () => void;
   onNavigateHome: () => void;
   onRequestNewLink: () => void;
+  onBackToLogin?: () => void;
+}
+
+type ResetTokenErrorCode = 'RESET_TOKEN_INVALID' | 'RESET_TOKEN_USED' | 'RESET_TOKEN_EXPIRED' | null;
+
+function extractResetTokenErrorCode(source: unknown): ResetTokenErrorCode {
+  if (!source || typeof source !== 'object') return null;
+  const code = (source as { code?: unknown }).code;
+  if (
+    code === 'RESET_TOKEN_USED' ||
+    code === 'RESET_TOKEN_EXPIRED' ||
+    code === 'RESET_TOKEN_INVALID'
+  ) {
+    return code;
+  }
+  return null;
 }
 
 export function ResetPasswordView({
@@ -30,11 +47,13 @@ export function ResetPasswordView({
   onSuccess,
   onNavigateHome,
   onRequestNewLink,
+  onBackToLogin,
 }: ResetPasswordViewProps) {
   const [isValidating, setIsValidating] = useState(true);
   const [isValidToken, setIsValidToken] = useState(false);
   const [associatedEmail, setAssociatedEmail] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [tokenErrorCode, setTokenErrorCode] = useState<ResetTokenErrorCode>(null);
 
   // Form states
   const [password, setPassword] = useState('');
@@ -43,6 +62,7 @@ export function ResetPasswordView({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [formErrorCode, setFormErrorCode] = useState<ResetTokenErrorCode>(null);
   const [submitCooldown, setSubmitCooldown] = useState(0);
   const [isSuccess, setIsSuccess] = useState(false);
 
@@ -71,6 +91,7 @@ export function ResetPasswordView({
         if (isMounted) {
           setIsValidating(false);
           setIsValidToken(false);
+          setTokenErrorCode('RESET_TOKEN_INVALID');
           setValidationError('Token reset kata sandi tidak ditemukan atau formatnya tidak valid.');
         }
         return;
@@ -82,8 +103,10 @@ export function ResetPasswordView({
           if (res.valid) {
             setIsValidToken(true);
             setAssociatedEmail(res.email || null);
+            setTokenErrorCode(null);
           } else {
             setIsValidToken(false);
+            setTokenErrorCode(extractResetTokenErrorCode(res) || 'RESET_TOKEN_INVALID');
             setValidationError(res.error || 'Tautan pemulihan kata sandi tidak valid atau telah kedaluwarsa.');
           }
         }
@@ -91,6 +114,7 @@ export function ResetPasswordView({
         if (isMounted) {
           const mapped = mapAuthErrorMessage(err, 'reset');
           setIsValidToken(false);
+          setTokenErrorCode(extractResetTokenErrorCode(err) || 'RESET_TOKEN_INVALID');
           setValidationError(mapped.message);
         }
       } finally {
@@ -110,6 +134,7 @@ export function ResetPasswordView({
     e.preventDefault();
     if (isSubmitting || submitCooldown > 0) return;
     setFormError(null);
+    setFormErrorCode(null);
 
     if (password.length < 8) {
       setFormError('Kata sandi baru minimal harus 8 karakter untuk memenuhi standar keamanan.');
@@ -139,6 +164,7 @@ export function ResetPasswordView({
     } catch (err: unknown) {
       const mapped = mapAuthErrorMessage(err, 'reset');
       setFormError(mapped.message);
+      setFormErrorCode(extractResetTokenErrorCode(err));
       if (mapped.isRateLimited && mapped.retryAfterSeconds) {
         setSubmitCooldown(mapped.retryAfterSeconds);
       }
@@ -146,6 +172,17 @@ export function ResetPasswordView({
       setIsSubmitting(false);
     }
   };
+
+  const invalidTokenTitle =
+    tokenErrorCode === 'RESET_TOKEN_USED'
+      ? 'Tautan Sudah Pernah Digunakan'
+      : tokenErrorCode === 'RESET_TOKEN_EXPIRED'
+      ? 'Tautan Pemulihan Kedaluwarsa'
+      : 'Tautan Pemulihan Tidak Valid';
+
+  const hasMinLength = password.length >= 8;
+  const hasMaxLength = password.length <= 128;
+  const hasMatchingConfirm = confirmPassword.length > 0 && password === confirmPassword;
 
   return (
     <div className="min-h-[75vh] flex items-center justify-center p-4">
@@ -175,7 +212,7 @@ export function ResetPasswordView({
 
             <div className="space-y-1.5">
               <h1 className="text-lg font-bold text-[#263B35] dark:text-slate-100">
-                Tautan Tidak Valid atau Kedaluwarsa
+                {invalidTokenTitle}
               </h1>
               <p className="text-xs text-[#605043] dark:text-slate-400 leading-relaxed max-w-sm mx-auto">
                 {validationError ||
@@ -193,10 +230,21 @@ export function ResetPasswordView({
                 <ArrowRight className="w-4 h-4" />
               </button>
 
+              {onBackToLogin && (
+                <button
+                  type="button"
+                  onClick={onBackToLogin}
+                  className="w-full py-2.5 rounded-xl border border-[#D8B995] text-[#263B35] dark:text-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-[#D8B995]/20 transition cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Kembali ke Halaman Masuk</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onNavigateHome}
-                className="w-full py-2.5 rounded-xl border border-[#D8B995] text-[#263B35] dark:text-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-[#D8B995]/20 transition cursor-pointer"
+                className="w-full py-2 rounded-xl text-xs font-medium text-[#8B654A] dark:text-slate-400 hover:text-[#263B35] dark:hover:text-slate-200 transition cursor-pointer"
               >
                 Kembali ke Beranda
               </button>
@@ -256,7 +304,20 @@ export function ResetPasswordView({
                 className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs leading-relaxed flex items-start gap-2"
               >
                 <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                <span>{formError}</span>
+                <div className="space-y-1.5">
+                  <p>{formError}</p>
+                  {(formErrorCode === 'RESET_TOKEN_USED' ||
+                    formErrorCode === 'RESET_TOKEN_EXPIRED' ||
+                    formErrorCode === 'RESET_TOKEN_INVALID') && (
+                    <button
+                      type="button"
+                      onClick={onRequestNewLink}
+                      className="font-bold text-[#263B35] dark:text-teal-300 underline underline-offset-2 hover:opacity-80 transition cursor-pointer"
+                    >
+                      Ajukan tautan pemulihan baru
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -339,7 +400,24 @@ export function ResetPasswordView({
                 )}
               </div>
 
-              <div className="pt-2">
+              {/* Live password requirements checklist */}
+              <div className="rounded-xl bg-[#F7F0E4]/80 dark:bg-slate-800/70 border border-[#D8B995]/60 dark:border-slate-700 px-3.5 py-2.5 space-y-1.5 text-[11px]">
+                <p className="font-semibold text-[#263B35] dark:text-slate-200">
+                  Ketentuan kata sandi baru:
+                </p>
+                <ul className="space-y-1 text-[#605043] dark:text-slate-400">
+                  <li className={`flex items-center gap-1.5 ${hasMinLength && hasMaxLength ? 'text-[#263B35] dark:text-emerald-300 font-medium' : ''}`}>
+                    <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${hasMinLength && hasMaxLength ? 'text-[#78977A] dark:text-emerald-400' : 'text-[#8B654A]/40'}`} />
+                    <span>Panjang 8 hingga 128 karakter</span>
+                  </li>
+                  <li className={`flex items-center gap-1.5 ${hasMatchingConfirm ? 'text-[#263B35] dark:text-emerald-300 font-medium' : ''}`}>
+                    <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${hasMatchingConfirm ? 'text-[#78977A] dark:text-emerald-400' : 'text-[#8B654A]/40'}`} />
+                    <span>Konfirmasi kata sandi cocok</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="pt-1 space-y-2">
                 <button
                   type="submit"
                   disabled={isSubmitting || submitCooldown > 0}
@@ -362,6 +440,17 @@ export function ResetPasswordView({
                     </>
                   )}
                 </button>
+
+                {onBackToLogin && (
+                  <button
+                    type="button"
+                    onClick={onBackToLogin}
+                    className="w-full py-2 rounded-xl text-xs font-medium text-[#8B654A] dark:text-slate-400 hover:text-[#263B35] dark:hover:text-slate-200 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Kembali ke Halaman Masuk</span>
+                  </button>
+                )}
               </div>
             </form>
           </div>

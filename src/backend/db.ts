@@ -1833,40 +1833,93 @@ export class Database {
     return { rawToken, record };
   }
 
-  public findPasswordResetTokenByHash(tokenHash: string): PasswordResetToken | undefined {
+  public findRawPasswordResetTokenByHash(tokenHash: string): PasswordResetToken | undefined {
+    this.ensureFreshData();
     this.data.passwordResetTokens = this.data.passwordResetTokens || [];
-    const record = this.data.passwordResetTokens.find((t) => t.tokenHash === tokenHash);
+    return this.data.passwordResetTokens.find((t) => t.tokenHash === tokenHash);
+  }
+
+  public findPasswordResetTokenByHash(tokenHash: string): PasswordResetToken | undefined {
+    const record = this.findRawPasswordResetTokenByHash(tokenHash);
     if (!record) return undefined;
     if (record.used) return undefined;
-    if (new Date(record.expiresAt).getTime() < Date.now()) return undefined;
+    if (new Date(record.expiresAt).getTime() <= Date.now()) return undefined;
     return record;
+  }
+
+  public revokePasswordResetToken(tokenId: string): boolean {
+    this.assertSourceNotFrozen();
+    this.ensureFreshData();
+    this.data.passwordResetTokens = this.data.passwordResetTokens || [];
+    const record = this.data.passwordResetTokens.find((t) => t.id === tokenId && !t.used);
+    if (!record) return false;
+    record.used = true;
+    record.usedAt = new Date().toISOString();
+    this.save();
+    return true;
   }
 
   public resetPasswordWithToken(
     rawToken: string,
     newPasswordPlain: string,
     precomputedPasswordHash?: string
-  ): { success: boolean; error?: string; user?: User } {
+  ): {
+    success: boolean;
+    error?: string;
+    errorCode?: 'RESET_TOKEN_INVALID' | 'RESET_TOKEN_USED' | 'RESET_TOKEN_EXPIRED' | 'VALIDATION_ERROR';
+    user?: User;
+  } {
     this.assertSourceNotFrozen();
-    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-    const tokenRecord = this.findPasswordResetTokenByHash(tokenHash);
+    this.ensureFreshData();
+    const tokenHash = crypto.createHash('sha256').update(rawToken.trim()).digest('hex');
+    const rawRecord = this.findRawPasswordResetTokenByHash(tokenHash);
 
-    if (!tokenRecord) {
-      return { success: false, error: 'Tautan reset kata sandi tidak valid atau telah kedaluwarsa.' };
+    if (!rawRecord) {
+      return {
+        success: false,
+        errorCode: 'RESET_TOKEN_INVALID',
+        error: 'Tautan reset kata sandi tidak valid atau tidak ditemukan.',
+      };
     }
 
-    const user = this.findUserById(tokenRecord.userId);
+    if (rawRecord.used) {
+      return {
+        success: false,
+        errorCode: 'RESET_TOKEN_USED',
+        error:
+          'Tautan reset kata sandi ini sudah pernah digunakan atau telah digantikan oleh permintaan baru. Silakan ajukan tautan pemulihan baru.',
+      };
+    }
+
+    if (new Date(rawRecord.expiresAt).getTime() <= Date.now()) {
+      return {
+        success: false,
+        errorCode: 'RESET_TOKEN_EXPIRED',
+        error:
+          'Tautan reset kata sandi telah kedaluwarsa (masa berlaku 30 menit). Silakan ajukan tautan pemulihan baru.',
+      };
+    }
+
+    const user = this.findUserById(rawRecord.userId);
     if (!user) {
-      return { success: false, error: 'Pengguna yang terkait dengan token ini tidak ditemukan.' };
+      return {
+        success: false,
+        errorCode: 'RESET_TOKEN_INVALID',
+        error: 'Pengguna yang terkait dengan token ini tidak ditemukan.',
+      };
     }
 
     if (newPasswordPlain.length < 8) {
-      return { success: false, error: 'Kata sandi baru minimal harus memiliki panjang 8 karakter.' };
+      return {
+        success: false,
+        errorCode: 'VALIDATION_ERROR',
+        error: 'Kata sandi baru minimal harus memiliki panjang 8 karakter.',
+      };
     }
 
     // Mark token as used
-    tokenRecord.used = true;
-    tokenRecord.usedAt = new Date().toISOString();
+    rawRecord.used = true;
+    rawRecord.usedAt = new Date().toISOString();
 
     // Hash new password securely with bcrypt (preferring caller-provided async hash)
     user.passwordHash = precomputedPasswordHash || bcrypt.hashSync(newPasswordPlain, 10);

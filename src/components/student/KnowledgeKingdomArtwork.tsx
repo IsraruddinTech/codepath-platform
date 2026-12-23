@@ -73,6 +73,7 @@ export function KnowledgeKingdomArtwork({
   return (
     <svg
       viewBox={`0 0 ${KINGDOM_VIEWBOX.width} ${KINGDOM_VIEWBOX.height}`}
+      preserveAspectRatio="xMidYMid meet"
       className="w-full h-full block select-none"
       role="img"
       aria-label="Peta Dunia Rara's Knowledge Kingdom dengan empat wilayah bahasa pemrograman"

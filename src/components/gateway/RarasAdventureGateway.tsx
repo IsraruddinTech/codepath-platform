@@ -106,11 +106,6 @@ export function RarasAdventureGateway({
     if (onComplete) onComplete();
   }, [onComplete, persistSeen]);
 
-  const handleSkipIntro = useCallback(() => {
-    if (isEnteringHomepage) return;
-    completeGateway();
-  }, [completeGateway, isEnteringHomepage]);
-
   const handleEnterCodePath = useCallback(() => {
     if (isEnteringHomepage) return;
     playRaraVoice('welcome');
@@ -209,17 +204,17 @@ export function RarasAdventureGateway({
     };
   }, [isVisible]);
 
-  // Keyboard accessibility: Escape skips intro anytime
+  // Keyboard accessibility: Escape closes modal gateway cleanly
   useEffect(() => {
     if (!isVisible) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleSkipIntro();
+      if (e.key === 'Escape' && !isEnteringHomepage) {
+        completeGateway();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isVisible, handleSkipIntro]);
+  }, [isVisible, isEnteringHomepage, completeGateway]);
 
   // Optional replay event hook
   useEffect(() => {
@@ -568,23 +563,7 @@ export function RarasAdventureGateway({
       </div>
 
       {/* ================================================================= */}
-      {/* ALWAYS-ACCESSIBLE SKIP INTRO CONTROL (Top-Right during scenes 1-3)*/}
-      {/* ================================================================= */}
-      {!showEnterPanel && !isEnteringHomepage && (
-        <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-50">
-          <button
-            type="button"
-            onClick={handleSkipIntro}
-            data-testid="gateway-skip-top"
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#263B35]/94 hover:bg-[#1A2824] text-[#F7F0E4] border border-[#E9B98F]/50 text-xs sm:text-sm font-semibold shadow-md transition-colors duration-150 cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E9B98F] focus-visible:ring-offset-2 focus-visible:ring-offset-[#263B35]"
-          >
-            Lewati Intro
-          </button>
-        </div>
-      )}
-
-      {/* ================================================================= */}
-      {/* SCENE 04 — ENTER CODEPATH IDENTITY & ACTIONS                      */}
+      {/* SCENE 04 — ENTER CODEPATH IDENTITY & PRIMARY ACTION               */}
       {/* ================================================================= */}
       <AnimatePresence>
         {showEnterPanel && !isEnteringHomepage && (
@@ -612,25 +591,16 @@ export function RarasAdventureGateway({
                 Tempat belajar coding dari dasar bareng Rara.
               </p>
 
-              <div className="mt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <div className="mt-4 sm:mt-5 flex justify-center">
                 <button
                   ref={enterBtnRef}
                   type="button"
                   onClick={handleEnterCodePath}
                   data-testid="gateway-enter-btn"
-                  className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-2xl bg-[#263B35] hover:bg-[#1A2824] text-[#F7F0E4] font-bold text-sm sm:text-base shadow-md shadow-[#263B35]/20 transition-all duration-150 cursor-pointer whitespace-nowrap active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F0E4]"
+                  className="w-full sm:w-auto sm:min-w-[240px] min-h-[48px] inline-flex items-center justify-center gap-2.5 px-8 py-3 rounded-2xl bg-[#263B35] hover:bg-[#1A2824] text-[#F7F0E4] font-bold text-sm sm:text-base shadow-md shadow-[#263B35]/20 transition-all duration-150 cursor-pointer whitespace-nowrap active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F0E4]"
                 >
                   <span>Masuk ke CodePath</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSkipIntro}
-                  data-testid="gateway-skip-secondary"
-                  className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 rounded-2xl border border-[#263B35]/20 bg-white hover:bg-[#FAF6EE] text-[#263B35] font-semibold text-sm transition-colors duration-150 cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F0E4]"
-                >
-                  Lewati Intro
                 </button>
               </div>
             </div>

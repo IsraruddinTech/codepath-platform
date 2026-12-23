@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   GATEWAY_STAGES,
   GATEWAY_STORAGE_KEY,
@@ -172,4 +174,21 @@ test('isStageAtLeast compares stage progression accurately', () => {
   assert.equal(isStageAtLeast('GATE_OPEN', 'GATE_OPEN'), true);
   assert.equal(isStageAtLeast('WELCOME_MESSAGE', 'RARA_APPEARS'), true);
   assert.equal(isStageAtLeast('ENTER_CODEPATH', 'WELCOME_MESSAGE'), true);
+});
+
+test('RarasAdventureGateway removes Lewati Intro completely and preserves Masuk ke CodePath as sole action button', () => {
+  const gatewaySource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/gateway/RarasAdventureGateway.tsx'),
+    'utf8'
+  );
+
+  assert.equal(gatewaySource.includes('Lewati Intro'), false);
+  assert.equal(gatewaySource.includes('gateway-skip-top'), false);
+  assert.equal(gatewaySource.includes('gateway-skip-secondary'), false);
+  assert.equal(gatewaySource.includes('handleSkipIntro'), false);
+
+  assert.equal(gatewaySource.includes('data-testid="gateway-enter-btn"'), true);
+  assert.equal(gatewaySource.includes('Masuk ke CodePath'), true);
+  assert.equal(gatewaySource.includes('Hai! Akhirnya kamu datang. Yuk, masuk!'), true);
+  assert.equal(gatewaySource.includes('Tempat belajar coding dari dasar bareng Rara.'), true);
 });

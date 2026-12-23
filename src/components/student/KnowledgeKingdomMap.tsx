@@ -200,11 +200,23 @@ export function KnowledgeKingdomMap({
     mode: 'camera' | 'scroll';
   } | null>(null);
 
+  const [compactViewportWidth, setCompactViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? Math.max(296, window.innerWidth - 24) : 351
+  );
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const syncMotion = () => setMqReducedMotion(motionMq.matches);
-    const syncWidth = () => setIsCompactViewport(window.innerWidth < 768);
+    const syncWidth = () => {
+      const compact = window.innerWidth < 768;
+      setIsCompactViewport(compact);
+      if (compact) {
+        const expectedMax = Math.max(296, window.innerWidth - (window.innerWidth >= 640 ? 32 : 24));
+        const rawMeasured = viewportRef.current?.clientWidth || expectedMax;
+        setCompactViewportWidth(Math.max(296, Math.min(rawMeasured, expectedMax)));
+      }
+    };
     syncMotion();
     syncWidth();
     motionMq.addEventListener('change', syncMotion);
@@ -235,15 +247,29 @@ export function KnowledgeKingdomMap({
     isCompactViewport,
   });
 
-  // Mobile-only proportional canvas geometry preserving exact 1400:820 map aspect ratio
-  // inside a contained scrollable viewport so checkpoints & Rara never collide on 320px-430px screens.
-  const mobileZoomFactor = Math.max(0.75, Math.min(1.55, Number((1 + zoomOffset).toFixed(2))));
+  // Mobile-only proportional canvas geometry preserving exact 1400:820 map aspect ratio.
+  // In default overview mode, canvas height matches the stage height so vertical page scrolling
+  // is never trapped while horizontal swipe glides smoothly across the landscape.
+  const compactOverviewWidth = Math.max(444, compactViewportWidth);
+  const compactStageHeight = Math.round(
+    (compactOverviewWidth * KINGDOM_VIEWBOX.height) / KINGDOM_VIEWBOX.width
+  );
+  const mobileZoomFactor = Math.max(0.85, Math.min(1.5, Number((1 + zoomOffset).toFixed(2))));
   const mobileBaseWidth =
-    cameraMode === 'checkpoint' ? 1520 : cameraMode === 'region' ? 1400 : 980;
-  const mobileCanvasWidth = Math.round(mobileBaseWidth * mobileZoomFactor);
+    cameraMode === 'checkpoint'
+      ? Math.max(compactOverviewWidth, 920)
+      : cameraMode === 'region'
+      ? Math.max(compactOverviewWidth, 780)
+      : compactOverviewWidth;
+  const mobileCanvasWidth = Math.max(
+    compactOverviewWidth,
+    Math.round(mobileBaseWidth * mobileZoomFactor)
+  );
   const mobileCanvasHeight = Math.round(
     (mobileCanvasWidth * KINGDOM_VIEWBOX.height) / KINGDOM_VIEWBOX.width
   );
+  const mobileHasVerticalOverflow =
+    isCompactViewport && mobileCanvasHeight > compactStageHeight + 2;
 
   const centerMobileMapViewport = (instant = false) => {
     const vp = viewportRef.current;
@@ -579,13 +605,13 @@ export function KnowledgeKingdomMap({
       data-camera-mode={cameraMode}
       data-active-region={activeRegionKey}
       aria-label="Rara's Knowledge Kingdom — Peta Dunia Belajar"
-      className="relative bg-gradient-to-b from-[#F4ECDA] via-[#F7F0E4] to-[#EFE5D2] dark:from-[#0F1824] dark:via-[#14212C] dark:to-[#101C26] pt-5 sm:pt-7 pb-8 border-b border-[#D8B995]/55 dark:border-slate-800 transition-colors"
+      className="relative bg-gradient-to-b from-[#F4ECDA] via-[#F7F0E4] to-[#EFE5D2] dark:from-[#0F1824] dark:via-[#14212C] dark:to-[#101C26] pt-4 sm:pt-5 pb-5 sm:pb-6 border-b border-[#D8B995]/55 dark:border-slate-800 transition-colors"
     >
-      <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 space-y-3.5 sm:space-y-4">
+      <div className="w-full md:w-[94%] lg:w-full max-w-[960px] mx-auto px-3 sm:px-4 md:px-0 lg:px-4 space-y-3">
         {/* Compact Storybook Header + Single-Line Quick Region Switcher */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
-          <div className="space-y-1 min-w-0">
-            <p className="text-xs sm:text-[13px] font-semibold text-[#8B654A] dark:text-[#E9B98F] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5 sm:gap-3">
+          <div className="space-y-0.5 min-w-0">
+            <p className="text-xs font-semibold text-[#8B654A] dark:text-[#E9B98F] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <Compass className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Rara&apos;s Knowledge Kingdom</span>
               <span aria-hidden="true" className="text-[#C9A47C]">·</span>
@@ -597,7 +623,7 @@ export function KnowledgeKingdomMap({
             </p>
             <h1
               data-testid="kingdom-main-heading"
-              className="text-[22px] sm:text-3xl lg:text-[34px] font-extrabold text-[#263B35] dark:text-[#F7F0E4] tracking-tight leading-tight text-balance"
+              className="text-xl sm:text-2xl lg:text-[26px] font-extrabold text-[#263B35] dark:text-[#F7F0E4] tracking-tight leading-tight text-balance"
             >
               {cameraMode === 'overview'
                 ? 'Jelajahi Empat Wilayah Pengetahuan Bersama Rara'
@@ -661,8 +687,8 @@ export function KnowledgeKingdomMap({
           </div>
         </div>
 
-        {/* MAIN DOMINANT STORYBOOK MAP STAGE */}
-        <div className="relative rounded-2xl sm:rounded-3xl border border-[#C9AD84]/75 dark:border-slate-700/80 bg-[#EFE5CF] dark:bg-[#16232F] shadow-[0_18px_44px_-24px_rgba(62,45,28,0.28)] dark:shadow-none overflow-hidden">
+        {/* COMPACT PROPORTIONAL STORYBOOK MAP STAGE */}
+        <div className="relative rounded-2xl sm:rounded-3xl border border-[#C9AD84]/75 dark:border-slate-700/80 bg-[#EFE5CF] dark:bg-[#16232F] shadow-[0_14px_36px_-22px_rgba(62,45,28,0.26)] dark:shadow-none overflow-hidden">
           <div className="relative">
             <div
               ref={viewportRef}
@@ -671,7 +697,10 @@ export function KnowledgeKingdomMap({
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className={`relative w-full h-[350px] sm:h-[420px] md:h-auto md:aspect-[1400/820] md:min-h-[430px] lg:min-h-[550px] overflow-auto md:overflow-hidden overscroll-contain touch-pan-x touch-pan-y md:touch-pan-y no-scrollbar ${
+              style={isCompactViewport ? { height: `${compactStageHeight}px` } : undefined}
+              className={`relative w-full md:h-auto md:aspect-[1400/820] ${
+                mobileHasVerticalOverflow ? 'overflow-auto' : 'overflow-x-auto overflow-y-hidden'
+              } md:overflow-hidden overscroll-auto touch-pan-x touch-pan-y md:touch-pan-y no-scrollbar ${
                 isCompactViewport
                   ? isDragging
                     ? 'cursor-grabbing'
@@ -746,7 +775,7 @@ export function KnowledgeKingdomMap({
                         left: `${leftPct}%`,
                         top: `${topPct}%`,
                       }}
-                      className={`-translate-x-1/2 -translate-y-1/2 absolute z-10 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl border text-left transition-all shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#263B35] flex items-center gap-1.5 ${
+                      className={`-translate-x-1/2 -translate-y-1/2 absolute z-10 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-xl border text-left transition-all shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#263B35] flex items-center gap-1 sm:gap-1.5 ${
                         isOtherZoomed
                           ? 'opacity-0 pointer-events-none'
                           : isFocused
@@ -754,14 +783,14 @@ export function KnowledgeKingdomMap({
                           : 'bg-[#FFFDF8]/95 hover:bg-[#FFFDF8] text-[#263B35] border-[#8B654A]/45 hover:scale-105 cursor-pointer'
                       }`}
                     >
-                      <span className="pointer-events-none flex items-center gap-1.5">
-                        <LanguageIcon stationKey={rKey} className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                      <span className="pointer-events-none flex items-center gap-1 sm:gap-1.5">
+                        <LanguageIcon stationKey={rKey} className="w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-5 md:h-5 shrink-0" />
                         <span className="leading-tight whitespace-nowrap">
-                          <span className="block text-[10px] sm:text-xs font-extrabold">
+                          <span className="block text-[9px] sm:text-[11px] md:text-xs font-extrabold">
                             {reg.regionName}
                           </span>
                           <span
-                            className={`block text-[9px] sm:text-[10px] font-semibold ${
+                            className={`block text-[8px] sm:text-[9px] md:text-[10px] font-semibold ${
                               isFocused ? 'text-[#E9B98F]' : 'text-[#605043]'
                             }`}
                           >
@@ -1046,7 +1075,7 @@ export function KnowledgeKingdomMap({
           {/* 2. REGION INFORMATION STRIP (Single Authoritative Progress & Language Info Bar) */}
           <div
             data-testid="kingdom-region-info-bar"
-            className="bg-[#FFFDF8] dark:bg-slate-900/95 border-t border-[#D8B995]/60 dark:border-slate-800 px-4 py-4 sm:px-7 sm:py-5"
+            className="bg-[#FFFDF8] dark:bg-slate-900/95 border-t border-[#D8B995]/60 dark:border-slate-800 px-3.5 py-3 sm:px-5 sm:py-3.5"
           >
             {selectedCheckpoint && cameraMode === 'checkpoint' ? (
               <motion.div

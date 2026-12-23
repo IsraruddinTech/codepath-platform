@@ -75,12 +75,19 @@ export interface ITokenRepository {
 
   // Password reset tokens
   createPasswordResetToken(user: User): Promise<{ rawToken: string; record: PasswordResetToken }>;
+  findPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetToken | undefined>;
   findValidPasswordResetTokenByHash(tokenHash: string): Promise<PasswordResetToken | undefined>;
+  revokePasswordResetToken(tokenId: string): Promise<boolean>;
   resetPasswordWithToken(
     rawToken: string,
     newPasswordPlain: string,
     precomputedPasswordHash?: string
-  ): Promise<{ success: boolean; error?: string; user?: User }>;
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    errorCode?: 'RESET_TOKEN_INVALID' | 'RESET_TOKEN_USED' | 'RESET_TOKEN_EXPIRED' | 'VALIDATION_ERROR';
+    user?: User;
+  }>;
 
   // Admin invitations
   listAdminInvitations(): Promise<AdminInvitation[]>;

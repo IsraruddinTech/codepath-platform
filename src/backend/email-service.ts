@@ -1,9 +1,12 @@
 import nodemailer from 'nodemailer';
 import { sanitizePostgresErrorMessage } from '../db/index';
 
+export type EmailDeliveryState = 'SMTP_ACCEPTED' | 'SMTP_SIMULATED' | 'SMTP_FAILED';
+
 export interface EmailResult {
   success: boolean;
   simulated: boolean;
+  deliveryState: EmailDeliveryState;
   messageId?: string;
   previewUrl?: string;
   targetUrl?: string;
@@ -166,6 +169,22 @@ function getTransporter() {
   return null;
 }
 
+function isProductionEnvironment(): boolean {
+  return process.env.NODE_ENV?.trim().toLowerCase() === 'production';
+}
+
+function closeTransporterSafely(transporter: ReturnType<typeof getTransporter>): void {
+  if (!transporter) return;
+  const closable = transporter as unknown as { close?: () => void };
+  if (typeof closable.close === 'function') {
+    try {
+      closable.close();
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+}
+
 export async function verifySmtpConnection(): Promise<SmtpVerifyResult> {
   const transporter = getTransporter();
   if (!transporter) {
@@ -188,6 +207,8 @@ export async function verifySmtpConnection(): Promise<SmtpVerifyResult> {
       verified: false,
       error: sanitizeEmailErrorMessage(err),
     };
+  } finally {
+    closeTransporterSafely(transporter);
   }
 }
 
@@ -200,7 +221,7 @@ export async function sendPasswordResetEmail({
   name: string;
   resetUrl: string;
 }): Promise<EmailResult> {
-  const from = process.env.SMTP_FROM || '"CodePath Security" <no-reply@codepath.id>';
+  const from = process.env.SMTP_FROM?.trim() || '"CodePath Security" <no-reply@codepath.id>';
   const subject = 'Atur Ulang Kata Sandi Akun CodePath Anda';
   const safeName = escapeHtml(name);
   const safeResetHref = sanitizeHrefUrl(resetUrl);
@@ -282,7 +303,29 @@ export async function sendPasswordResetEmail({
         text,
         html,
       });
-      return { success: true, simulated: false, messageId: info.messageId, targetUrl: resetUrl };
+      const rejected = Array.isArray((info as { rejected?: unknown[] })?.rejected)
+        ? (info as { rejected: unknown[] }).rejected
+        : [];
+      const accepted = Array.isArray((info as { accepted?: unknown[] })?.accepted)
+        ? (info as { accepted: unknown[] }).accepted
+        : [];
+      if (rejected.length > 0 && accepted.length === 0) {
+        console.error('[EmailService] SMTP rejected password reset recipient.');
+        return {
+          success: false,
+          simulated: false,
+          deliveryState: 'SMTP_FAILED',
+          error: 'SMTP recipient rejected',
+          targetUrl: resetUrl,
+        };
+      }
+      return {
+        success: true,
+        simulated: false,
+        deliveryState: 'SMTP_ACCEPTED',
+        messageId: info?.messageId,
+        targetUrl: resetUrl,
+      };
     } catch (err: any) {
       console.error(
         '[EmailService] SMTP error sending password reset:',
@@ -291,16 +334,32 @@ export async function sendPasswordResetEmail({
       return {
         success: false,
         simulated: false,
+        deliveryState: 'SMTP_FAILED',
         error: 'SMTP delivery failed',
         targetUrl: resetUrl,
       };
+    } finally {
+      closeTransporterSafely(transporter);
     }
+  }
+
+  if (isProductionEnvironment()) {
+    console.error(
+      '[EmailService] SMTP is not configured in production; refusing simulated password reset email.'
+    );
+    return {
+      success: false,
+      simulated: false,
+      deliveryState: 'SMTP_FAILED',
+      error: 'SMTP is not configured in production',
+      targetUrl: resetUrl,
+    };
   }
 
   // Redacted log in simulated mode: never print recipient PII or secret reset tokens to stdout
   console.log('[EmailService] Simulated password reset email queued (SMTP not configured; token redacted).');
 
-  return { success: true, simulated: true, targetUrl: resetUrl };
+  return { success: true, simulated: true, deliveryState: 'SMTP_SIMULATED', targetUrl: resetUrl };
 }
 
 export async function sendVerificationEmail({
@@ -312,7 +371,7 @@ export async function sendVerificationEmail({
   name: string;
   verifyUrl: string;
 }): Promise<EmailResult> {
-  const from = process.env.SMTP_FROM || '"CodePath Akun" <no-reply@codepath.id>';
+  const from = process.env.SMTP_FROM?.trim() || '"CodePath Akun" <no-reply@codepath.id>';
   const subject = 'Verifikasi Alamat Email Akun CodePath Anda';
 
   let token = '';
@@ -411,7 +470,29 @@ export async function sendVerificationEmail({
         text,
         html,
       });
-      return { success: true, simulated: false, messageId: info.messageId, targetUrl: verifyUrl };
+      const rejected = Array.isArray((info as { rejected?: unknown[] })?.rejected)
+        ? (info as { rejected: unknown[] }).rejected
+        : [];
+      const accepted = Array.isArray((info as { accepted?: unknown[] })?.accepted)
+        ? (info as { accepted: unknown[] }).accepted
+        : [];
+      if (rejected.length > 0 && accepted.length === 0) {
+        console.error('[EmailService] SMTP rejected verification email recipient.');
+        return {
+          success: false,
+          simulated: false,
+          deliveryState: 'SMTP_FAILED',
+          error: 'SMTP recipient rejected',
+          targetUrl: verifyUrl,
+        };
+      }
+      return {
+        success: true,
+        simulated: false,
+        deliveryState: 'SMTP_ACCEPTED',
+        messageId: info?.messageId,
+        targetUrl: verifyUrl,
+      };
     } catch (err: any) {
       console.error(
         '[EmailService] SMTP error sending email verification:',
@@ -420,14 +501,30 @@ export async function sendVerificationEmail({
       return {
         success: false,
         simulated: false,
+        deliveryState: 'SMTP_FAILED',
         error: 'SMTP delivery failed',
         targetUrl: verifyUrl,
       };
+    } finally {
+      closeTransporterSafely(transporter);
     }
+  }
+
+  if (isProductionEnvironment()) {
+    console.error(
+      '[EmailService] SMTP is not configured in production; refusing simulated verification email.'
+    );
+    return {
+      success: false,
+      simulated: false,
+      deliveryState: 'SMTP_FAILED',
+      error: 'SMTP is not configured in production',
+      targetUrl: verifyUrl,
+    };
   }
 
   // Redacted log in simulated mode: never print recipient PII or secret verification tokens to stdout
   console.log('[EmailService] Simulated verification email queued (SMTP not configured; token redacted).');
 
-  return { success: true, simulated: true, targetUrl: verifyUrl };
+  return { success: true, simulated: true, deliveryState: 'SMTP_SIMULATED', targetUrl: verifyUrl };
 }

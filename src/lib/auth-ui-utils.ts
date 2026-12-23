@@ -336,6 +336,7 @@ export function mapAuthErrorMessage(
   // and reverse-proxy 503 warmup interception) — must NEVER be misclassified as INVALID_SERVER_RESPONSE.
   if (
     status === 503 ||
+    code === 'SMTP_NOT_CONFIGURED' ||
     code === 'RATE_LIMIT_UNAVAILABLE' ||
     code === 'SERVICE_UNAVAILABLE' ||
     code === 'PROXY_UPSTREAM_UNAVAILABLE' ||

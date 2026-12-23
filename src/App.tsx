@@ -360,6 +360,10 @@ function AppContent() {
               handleOpenAuth('login');
             }}
             onNavigateHome={() => navigate('landing')}
+            onBackToLogin={() => {
+              navigate('landing');
+              handleOpenAuth('login');
+            }}
             onRequestNewLink={() => {
               navigate('landing');
               handleOpenAuth('forgot-password');
