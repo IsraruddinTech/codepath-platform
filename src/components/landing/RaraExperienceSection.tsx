@@ -602,7 +602,7 @@ export function RaraExperienceSection() {
                 <button
                   type="button"
                   onClick={() => {
-                    playRaraVoice('greeting');
+                    playRaraVoice('poke');
                     handleTapRara();
                   }}
                   data-testid="rara-companion-mascot"

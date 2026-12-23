@@ -91,8 +91,10 @@ export function HeroSection({
 
   const activeGreeting = HERO_RARA_GREETINGS[greetingIndex];
 
+  const heroVoiceKey = isAuthenticated ? 'welcome_back' : 'intro';
+
   const handleRaraTap = () => {
-    playRaraVoice('welcome');
+    playRaraVoice(heroVoiceKey);
     setGreetingIndex((prev) => getNextHeroGreetingIndex(prev));
     if (!prefersReducedMotion) {
       setIsHopping(true);
@@ -396,7 +398,7 @@ export function HeroSection({
                   animation={isHopping ? 'jump' : 'breathing'}
                   size="hero"
                   interactive={false}
-                  voiceKey="welcome"
+                  voiceKey={heroVoiceKey}
                 />
               </button>
 

@@ -235,6 +235,7 @@ export function StudentDashboard({
             size="lg"
             speechBubble="Rara lagi menyiapkan catatan Guild Hall-mu sebentar..."
             bubblePosition="top"
+            voiceKey="welcome_back"
           />
         </div>
         <h2 className="text-xl font-bold text-[#263B35] dark:text-white">

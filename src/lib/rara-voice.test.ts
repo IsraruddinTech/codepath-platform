@@ -106,15 +106,22 @@ function createFakeDocument() {
   };
 }
 
-test('RARA_VOICE_PATHS maps all 4 mascot audio files accurately', () => {
+test('RARA_VOICE_PATHS maps all 10 mascot audio files accurately', () => {
   assert.deepEqual(RARA_VOICE_PATHS, {
-    welcome: '/assets/audio/rara/rara_welcome.mp3',
-    greeting: '/assets/audio/rara/rara_greeting.mp3',
-    celebrate: '/assets/audio/rara/rara_celebrate.mp3',
-    encourage: '/assets/audio/rara/rara_encourage.mp3',
+    intro: '/assets/audio/rara/rara_01_intro.mp3',
+    welcome_back: '/assets/audio/rara/rara_02_welcome_back.mp3',
+    almost_there: '/assets/audio/rara/rara_03_almost_there.mp3',
+    correct: '/assets/audio/rara/rara_04_correct.mp3',
+    retry: '/assets/audio/rara/rara_05_retry.mp3',
+    hydration: '/assets/audio/rara/rara_06_hydration.mp3',
+    great_job: '/assets/audio/rara/rara_07_great_job.mp3',
+    shop_buy: '/assets/audio/rara/rara_08_shop_buy.mp3',
+    shop_equip: '/assets/audio/rara/rara_09_shop_equip.mp3',
+    poke: '/assets/audio/rara/rara_10_poke.mp3',
   });
+  assert.equal(Object.keys(RARA_VOICE_PATHS).length, 10);
   assert.equal(RARA_VOICE_STORAGE_KEY, 'codepath_rara_voice_enabled');
-  assert.equal(RARA_VOICE_DEFAULT_VOLUME, 0.9);
+  assert.equal(RARA_VOICE_DEFAULT_VOLUME, 0.85);
   assert.equal(RARA_VOICE_COOLDOWN_MS, 600);
 });
 
@@ -131,11 +138,11 @@ test('localStorage toggle defaults to enabled, persists changes, and stops playb
   assert.equal(controller.isEnabled(), true);
   assert.equal(controller.getSnapshot().enabled, true);
 
-  assert.equal(controller.play('welcome'), true);
-  assert.equal(fake.state.src, '/assets/audio/rara/rara_welcome.mp3');
-  assert.equal(fake.state.volume, 0.9);
+  assert.equal(controller.play('intro'), true);
+  assert.equal(fake.state.src, '/assets/audio/rara/rara_01_intro.mp3');
+  assert.equal(fake.state.volume, 0.85);
   assert.equal(controller.getSnapshot().isPlaying, true);
-  assert.equal(controller.getSnapshot().activeKey, 'welcome');
+  assert.equal(controller.getSnapshot().activeKey, 'intro');
 
   // Toggle off persists 'false' and stops audio immediately
   assert.equal(controller.toggle(), false);
@@ -146,7 +153,7 @@ test('localStorage toggle defaults to enabled, persists changes, and stops playb
   assert.equal(fake.state.currentTime, 0);
 
   // Playback is blocked while disabled
-  assert.equal(controller.play('greeting'), false);
+  assert.equal(controller.play('poke'), false);
   assert.equal(fake.state.playCalls, 1);
 
   // New controller reads persisted 'false' from storage
@@ -202,28 +209,28 @@ test('cooldown blocks repeated plays of the same key within 600ms but allows aft
     now: () => clock,
   });
 
-  assert.equal(controller.play('greeting'), true);
+  assert.equal(controller.play('poke'), true);
   assert.equal(fake.state.playCalls, 1);
   assert.equal(audioCreationCount, 1);
 
   // Rapid repeat of same key at +300ms is blocked by 600ms cooldown
   clock += 300;
-  assert.equal(controller.play('greeting'), false);
+  assert.equal(controller.play('poke'), false);
   assert.equal(fake.state.playCalls, 1);
 
   // Different key within 600ms is allowed and reuses the singleton audio element
   clock += 100;
   fake.state.currentTime = 1.25;
-  assert.equal(controller.play('celebrate'), true);
+  assert.equal(controller.play('correct'), true);
   assert.equal(audioCreationCount, 1);
   assert.equal(fake.state.playCalls, 2);
   assert.equal(fake.state.currentTime, 0);
-  assert.equal(fake.state.src, '/assets/audio/rara/rara_celebrate.mp3');
-  assert.equal(controller.getSnapshot().activeKey, 'celebrate');
+  assert.equal(fake.state.src, '/assets/audio/rara/rara_04_correct.mp3');
+  assert.equal(controller.getSnapshot().activeKey, 'correct');
 
-  // Same key ('celebrate') allowed once 600ms has elapsed
+  // Same key ('correct') allowed once 600ms has elapsed
   clock += 600;
-  assert.equal(controller.play('celebrate'), true);
+  assert.equal(controller.play('correct'), true);
   assert.equal(fake.state.playCalls, 3);
 
   controller.dispose();
@@ -245,7 +252,7 @@ test('auto-stops on visibilitychange when tab becomes hidden and handles play/lo
     events.push(`${snap.enabled}:${snap.isPlaying}:${snap.activeKey ?? 'none'}`);
   });
 
-  assert.equal(controller.play('encourage'), true);
+  assert.equal(controller.play('retry'), true);
   // Wait microtask for rejected play() promise to settle silently
   await Promise.resolve();
   assert.equal(controller.getSnapshot().isPlaying, false);
@@ -261,14 +268,14 @@ test('auto-stops on visibilitychange when tab becomes hidden and handles play/lo
     now: () => 4000,
   });
 
-  controller2.play('welcome');
+  controller2.play('welcome_back');
   assert.equal(controller2.getSnapshot().isPlaying, true);
   fakeDoc.setHidden(true);
   assert.equal(controller2.getSnapshot().isPlaying, false);
   assert.equal(controller2.getSnapshot().activeKey, null);
 
   // onerror also clears playing state silently
-  controller2.play('greeting');
+  controller2.play('shop_equip');
   assert.equal(controller2.getSnapshot().isPlaying, true);
   okAudio.state.onerror?.();
   assert.equal(controller2.getSnapshot().isPlaying, false);

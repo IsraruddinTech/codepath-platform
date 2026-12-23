@@ -22,21 +22,30 @@ interface PlaygroundCompanionProps {
   deskLabel?: string;
 }
 
+const HYDRATION_REMINDER_MS = 20 * 60 * 1000;
+const HYDRATION_SESSION_KEY = 'codepath_playground_hydration_reminded';
+const HYDRATION_REMINDER_SPEECH =
+  'Oh iya, jangan lupa minum air putih yaa! Biar tetap segar dan fokusnya full lagi~';
+
 const RARA_CLICK_REACTIONS: {
   mood: CapybaraExpression;
   speech: string;
 }[] = [
   {
     mood: 'greeting',
-    speech: 'Hai! Rara siap bantu cek kodemu kapan aja.',
+    speech: 'Iyaaa, aku di sini kok! Siap bantu cek kodemu kapan aja.',
   },
   {
     mood: 'happy',
-    speech: 'Pelan-pelan aja, satu baris kode dulu juga oke!',
+    speech: HYDRATION_REMINDER_SPEECH,
   },
   {
     mood: 'thinking',
     speech: 'Punya ide baru? Tulis di Blueprint Desk lalu jalankan, yuk!',
+  },
+  {
+    mood: 'happy',
+    speech: HYDRATION_REMINDER_SPEECH,
   },
 ];
 
@@ -66,11 +75,45 @@ export function PlaygroundCompanion({
     if (prevStatus === null || prevStatus === status) return;
 
     if (status === 'celebrating') {
-      playRaraVoice('celebrate');
+      playRaraVoice('correct');
     } else if (status === 'encouraging') {
-      playRaraVoice('encourage');
+      playRaraVoice('retry');
     }
   }, [status]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let alreadyReminded = false;
+    try {
+      alreadyReminded = window.sessionStorage.getItem(HYDRATION_SESSION_KEY) === '1';
+    } catch {
+      alreadyReminded = false;
+    }
+    if (alreadyReminded) return;
+
+    const hydrationTimer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.setItem(HYDRATION_SESSION_KEY, '1');
+      } catch {
+        // Ignore restricted sessionStorage errors
+      }
+      setClickReaction({
+        mood: 'happy',
+        speech: HYDRATION_REMINDER_SPEECH,
+      });
+      setReactionPulseKey((k) => k + 1);
+      playRaraVoice('hydration');
+
+      if (clickResetTimerRef.current) clearTimeout(clickResetTimerRef.current);
+      clickResetTimerRef.current = setTimeout(() => {
+        setClickReaction(null);
+      }, 8000);
+    }, HYDRATION_REMINDER_MS);
+
+    return () => {
+      window.clearTimeout(hydrationTimer);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -138,7 +181,8 @@ export function PlaygroundCompanion({
   };
 
   const handleRaraClick = () => {
-    playRaraVoice('greeting');
+    const nextVoice = clickCount % 2 === 0 ? 'poke' : 'hydration';
+    playRaraVoice(nextVoice);
     const nextReaction =
       RARA_CLICK_REACTIONS[clickCount % RARA_CLICK_REACTIONS.length];
     setClickCount((c) => c + 1);

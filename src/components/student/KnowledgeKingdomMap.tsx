@@ -957,7 +957,7 @@ export function KnowledgeKingdomMap({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    playRaraVoice('greeting');
+                    playRaraVoice('poke');
                     onGreetRara();
                   }}
                   aria-label="Sapa Rara di Peta Kerajaan"

@@ -1,16 +1,32 @@
 import { useSyncExternalStore } from 'react';
 
-export type RaraVoiceKey = 'welcome' | 'greeting' | 'celebrate' | 'encourage';
+export type RaraVoiceKey =
+  | 'intro'
+  | 'welcome_back'
+  | 'almost_there'
+  | 'correct'
+  | 'retry'
+  | 'hydration'
+  | 'great_job'
+  | 'shop_buy'
+  | 'shop_equip'
+  | 'poke';
 
 export const RARA_VOICE_PATHS: Record<RaraVoiceKey, string> = {
-  welcome: '/assets/audio/rara/rara_welcome.mp3',
-  greeting: '/assets/audio/rara/rara_greeting.mp3',
-  celebrate: '/assets/audio/rara/rara_celebrate.mp3',
-  encourage: '/assets/audio/rara/rara_encourage.mp3',
+  intro: '/assets/audio/rara/rara_01_intro.mp3',
+  welcome_back: '/assets/audio/rara/rara_02_welcome_back.mp3',
+  almost_there: '/assets/audio/rara/rara_03_almost_there.mp3',
+  correct: '/assets/audio/rara/rara_04_correct.mp3',
+  retry: '/assets/audio/rara/rara_05_retry.mp3',
+  hydration: '/assets/audio/rara/rara_06_hydration.mp3',
+  great_job: '/assets/audio/rara/rara_07_great_job.mp3',
+  shop_buy: '/assets/audio/rara/rara_08_shop_buy.mp3',
+  shop_equip: '/assets/audio/rara/rara_09_shop_equip.mp3',
+  poke: '/assets/audio/rara/rara_10_poke.mp3',
 };
 
 export const RARA_VOICE_STORAGE_KEY = 'codepath_rara_voice_enabled';
-export const RARA_VOICE_DEFAULT_VOLUME = 0.9;
+export const RARA_VOICE_DEFAULT_VOLUME = 0.85;
 export const RARA_VOICE_COOLDOWN_MS = 600;
 
 export interface RaraVoiceSnapshot {

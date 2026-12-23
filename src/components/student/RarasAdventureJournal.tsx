@@ -178,7 +178,7 @@ export function RarasAdventureJournal({
                 <motion.button
                   type="button"
                   onClick={() => {
-                    playRaraVoice('greeting');
+                    playRaraVoice('poke');
                     onSelectAction('greet');
                   }}
                   aria-label="Sapa Rara di Explorer's Field Notes"

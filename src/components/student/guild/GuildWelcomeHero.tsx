@@ -275,7 +275,7 @@ export function GuildWelcomeHero({
                   data-testid="guild-rara-avatar"
                   onClick={() => {
                     const nextPose = raraState.poseId === 'greet' ? 'encourage' : 'greet';
-                    playRaraVoice(nextPose === 'encourage' ? 'encourage' : 'greeting');
+                    playRaraVoice('welcome_back');
                     onSelectPose(nextPose);
                   }}
                   aria-label="Sapa Rara di Royal Guild Hall"
@@ -295,6 +295,7 @@ export function GuildWelcomeHero({
                       interactive={false}
                       profile={companionData?.profile}
                       equippedAccessories={companionData?.equipped}
+                      voiceKey="welcome_back"
                     />
                   </motion.div>
                 </button>

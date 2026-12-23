@@ -43,7 +43,7 @@ export function BuyAccessoryModal({
         setErrorMsg('Pembelian belum berhasil, yuk coba lagi.');
         return;
       }
-      playRaraVoice('celebrate');
+      playRaraVoice('shop_buy');
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Pembelian belum berhasil, yuk coba lagi.');

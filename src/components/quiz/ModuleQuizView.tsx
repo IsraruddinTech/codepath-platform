@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import {
   ArrowLeft,
@@ -60,6 +60,7 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
   } | null>(null);
   const [showConfirmIncomplete, setShowConfirmIncomplete] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const playedAlmostThereRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -71,6 +72,7 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
         setModuleData(res.module);
         setQuestions(res.questions);
         setCurrentIndex(0);
+        playedAlmostThereRef.current = false;
         setAnswers({});
         setQuizResult(null);
         setPriorPassedInfo({
@@ -182,14 +184,14 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
       }
 
       if (res.passed) {
-        playRaraVoice('celebrate');
+        playRaraVoice('great_job');
         confetti({
           particleCount: 100,
           spread: 70,
           origin: { y: 0.6 },
         });
       } else {
-        playRaraVoice('encourage');
+        playRaraVoice('retry');
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
@@ -232,6 +234,7 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
     setQuizResult(null);
     setAnswers({});
     setCurrentIndex(0);
+    playedAlmostThereRef.current = false;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -514,7 +517,14 @@ export function ModuleQuizView({ moduleId, onBackToCourse }: ModuleQuizViewProps
             {currentIndex < totalQ - 1 ? (
               <button
                 type="button"
-                onClick={() => setCurrentIndex((prev) => Math.min(totalQ - 1, prev + 1))}
+                onClick={() => {
+                  const nextIndex = Math.min(totalQ - 1, currentIndex + 1);
+                  if (nextIndex === totalQ - 1 && totalQ > 1 && !playedAlmostThereRef.current) {
+                    playedAlmostThereRef.current = true;
+                    playRaraVoice('almost_there');
+                  }
+                  setCurrentIndex(nextIndex);
+                }}
                 className="py-2.5 px-5 rounded-xl bg-[#263B35] hover:bg-[#1A2824] text-[#F7F1E5] dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-white text-xs font-bold transition flex items-center gap-1.5"
               >
                 Selanjutnya <ArrowRight className="w-4 h-4" />

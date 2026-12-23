@@ -38,6 +38,9 @@ import { CoinBalanceWidget } from './CoinBalanceWidget';
 import { EditProfileModal } from './EditProfileModal';
 import { BuyAccessoryModal } from './BuyAccessoryModal';
 import { ProgressBar } from '../common/Badge';
+import { playRaraVoice, type RaraVoiceKey } from '../../lib/rara-voice';
+
+const COMPANION_CLICK_VOICES: readonly RaraVoiceKey[] = ['poke', 'hydration', 'great_job'];
 
 interface CapybaraCompanionViewProps {
   onNavigate: (view: string, param?: string) => void;
@@ -89,6 +92,7 @@ export function CapybaraCompanionView({
 
   // Quick speech message
   const [speechIndex, setSpeechIndex] = useState(0);
+  const [voiceCycleIndex, setVoiceCycleIndex] = useState(0);
 
   // Toast feedback
   const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null);
@@ -173,11 +177,18 @@ export function CapybaraCompanionView({
     defaultExpression?: string;
     animationPreference?: 'active' | 'minimal' | 'reduced' | 'none';
   }) => {
+    const previousSkinId =
+      profile.appearanceSettings?.skinId ||
+      (profile.appearanceSettings as any)?.color ||
+      'default';
     const res = await companionCtx.updateProfile(updates);
     if (!res.success) {
       const errMessage = res.error || 'Gagal memperbarui profil teman belajarmu.';
       showToast(errMessage, 'error');
       throw new Error(errMessage);
+    }
+    if (updates.skinId && updates.skinId !== previousSkinId) {
+      playRaraVoice('shop_equip');
     }
     const updatedName = res.profile?.name || updates.name || profile.name;
     showToast(`Profil ${updatedName} berhasil diperbarui!`);
@@ -223,6 +234,7 @@ export function CapybaraCompanionView({
     } else {
       const ok = await companionCtx.equipAccessory(item.id);
       if (ok) {
+        playRaraVoice('shop_equip');
         showToast(`Wah, ${profile.name} punya penampilan baru!`);
       } else {
         showToast('Gagal memasang aksesoris.', 'error');
@@ -429,6 +441,8 @@ export function CapybaraCompanionView({
                 speechBubble={COMPANION_SPEECHES[speechIndex]}
                 bubblePosition="top"
                 interactive={true}
+                voiceKey={COMPANION_CLICK_VOICES[voiceCycleIndex % COMPANION_CLICK_VOICES.length]}
+                onClick={() => setVoiceCycleIndex((prev) => (prev + 1) % COMPANION_CLICK_VOICES.length)}
               />
               <p className="text-[11px] text-[#605043] dark:text-slate-400 mt-4 italic">
                 Klik Rara buat dengerin celotehan santai dan semangat belajarnya!

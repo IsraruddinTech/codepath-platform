@@ -138,7 +138,7 @@ export function ChallengeRunner({
 
       if (response.evaluation.status === 'ACCEPTED') {
         setWasPreviouslySolved(true);
-        playRaraVoice('celebrate');
+        playRaraVoice('correct');
         confetti({
           particleCount: 80,
           spread: 60,
@@ -155,7 +155,7 @@ export function ChallengeRunner({
           });
         }
       } else if (response.evaluation.status === 'INCORRECT') {
-        playRaraVoice('encourage');
+        playRaraVoice('retry');
       }
     } catch (err: any) {
       setResult({

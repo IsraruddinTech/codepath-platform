@@ -169,7 +169,7 @@ export function LessonView({
     try {
       const res = await api.updateLessonProgress(lessonId, 'COMPLETED');
       setData((prev) => (prev ? { ...prev, progress: res.progress } : prev));
-      playRaraVoice('celebrate');
+      playRaraVoice('great_job');
       setActionFeedback({ type: 'success', message: 'Materi berhasil ditandai selesai!' });
       setTimeout(() => setActionFeedback(null), 3500);
     } catch (err: any) {
@@ -236,6 +236,8 @@ export function LessonView({
     progress,
   } = data;
   const isCompleted = progress?.status === 'COMPLETED';
+  const isAlmostDoneWithModule =
+    !nextLesson || Boolean(moduleQuiz?.hasQuiz && !moduleQuiz.passed && isCompleted);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
@@ -310,6 +312,7 @@ export function LessonView({
               size="md"
               speechBubble="Selamat membaca materi! Rara siap menemanimu belajar pelan-pelan ya~"
               bubblePosition="left"
+              voiceKey={isAlmostDoneWithModule ? 'almost_there' : 'poke'}
             />
           </div>
         </div>

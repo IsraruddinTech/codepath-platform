@@ -108,7 +108,7 @@ export function RarasAdventureGateway({
 
   const handleEnterCodePath = useCallback(() => {
     if (isEnteringHomepage) return;
-    playRaraVoice('welcome');
+    playRaraVoice('intro');
     setIsEnteringHomepage(true);
     persistSeen();
 
@@ -458,18 +458,18 @@ export function RarasAdventureGateway({
                         </p>
                         <button
                           type="button"
-                          onClick={() => playRaraVoice('welcome')}
+                          onClick={() => playRaraVoice('intro')}
                           aria-label="Putar suara sambutan Rara"
                           title="Dengarkan sapaan Rara"
                           className={`shrink-0 w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#78977A] ${
-                            isVoicePlaying && activeVoiceKey === 'welcome'
+                            isVoicePlaying && activeVoiceKey === 'intro'
                               ? 'bg-[#78977A]/15 border-[#78977A] text-[#263B35]'
                               : 'bg-[#F7F0E4]/80 border-[#D8B995]/70 text-[#5D7A5F] hover:bg-[#78977A]/15 hover:border-[#78977A] hover:text-[#263B35]'
                           }`}
                         >
                           <Volume2
                             className={`w-3.5 h-3.5 ${
-                              isVoicePlaying && activeVoiceKey === 'welcome' ? 'animate-pulse' : ''
+                              isVoicePlaying && activeVoiceKey === 'intro' ? 'animate-pulse' : ''
                             }`}
                           />
                         </button>

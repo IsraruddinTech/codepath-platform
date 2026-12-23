@@ -105,7 +105,7 @@ export function CapybaraMascot({
   equippedAccessories,
   activeSkin,
   overrideItemRefs,
-  voiceKey = 'greeting',
+  voiceKey = 'poke',
 }: CapybaraMascotProps) {
   const companion = useOptionalCompanion();
   const [clicked, setClicked] = useState(false);
